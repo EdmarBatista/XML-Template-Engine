@@ -690,10 +690,16 @@ function converterElementosBlocoDom(
       resultado.push(converterTabelaDom(el, opcoes));
       return;
     }
-    if (wordType === WORD_TIPO_TABELA_CONTAINER || el.querySelector('table')) {
-      const tableEl = el.querySelector('table');
+    // Só trata como tabela o container explícito ou uma tabela FILHA DIRETA.
+    // O antigo `el.querySelector('table')` também casava com qualquer ancestral
+    // (por exemplo, o div de um bloco <if>) que tivesse uma tabela em qualquer
+    // profundidade: nesse caso só a primeira tabela era exportada e os demais
+    // filhos (título, parágrafos, segunda tabela) eram descartados.
+    const tabelaFilhaDireta = el.querySelector(':scope > table') as HTMLElement | null;
+    if (wordType === WORD_TIPO_TABELA_CONTAINER || tabelaFilhaDireta) {
+      const tableEl = tabelaFilhaDireta || (el.querySelector('table') as HTMLElement | null);
       if (tableEl) {
-        resultado.push(converterTabelaDom(tableEl as HTMLElement, opcoes));
+        resultado.push(converterTabelaDom(tableEl, opcoes));
         return;
       }
     }
