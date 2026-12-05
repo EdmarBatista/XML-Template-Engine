@@ -41,6 +41,8 @@ import {
   WORD_TIPO_SECAO,
   WORD_TIPO_SECAO_CONTEUDO,
   WORD_TIPO_SECAO_TITULO,
+  WORD_ATTR_ROTULO_LITERAL,
+  lerRotuloLiteral,
   WORD_TIPO_SUBTITULO,
   WORD_TIPO_TABELA_CONTAINER,
   WORD_TIPO_TITULO,
@@ -424,7 +426,8 @@ function converterElementosBlocoDom(
         const nivelSecaoNum = rawOutline ? parseInt(rawOutline, 10) : (currentLevel + 1);
         const { heading, outlineLevel } = obterNivelOutline(nivelSecaoNum);
 
-        const deveUsarNumeracaoNativa = Boolean(numbering && numerarEfetivo);
+        // Seção com tipo="alpha|romano|romano-maiusculo": o rótulo vem escrito do DOM.
+        const deveUsarNumeracaoNativa = Boolean(numbering && numerarEfetivo && !lerRotuloLiteral(el));
         const segmentos = extrairSegmentosDeDom(tituloH3, {
           bold: Boolean(opcoes.secaoNegrito),
           tamanhoFonte: ehNivelRaiz(currentLevel) ? (opcoes.secaoTamanhoFonte || DOCUMENT_THEME.typography.sizes.sectionTitlePt) : opcoes.tamanhoFonte,
@@ -473,6 +476,12 @@ function converterElementosBlocoDom(
         : Array.from(conteudoContainer.children) as HTMLElement[];
 
       const wrapperVirtual = document.createElement('div');
+      // O conteúdo é clonado para um wrapper fora da árvore: sem repetir o marcador,
+      // parágrafos de uma seção com rótulo literal (i., I., a.) voltariam a numerar
+      // nativamente no Word.
+      if (lerRotuloLiteral(el)) {
+        wrapperVirtual.setAttribute(WORD_ATTR_ROTULO_LITERAL, 'true');
+      }
       filhosAProcessar.forEach(c => wrapperVirtual.appendChild(c.cloneNode(true)));
 
       resultado.push(
@@ -500,7 +509,8 @@ function converterElementosBlocoDom(
         variaveisVermelhas: false,
       };
 
-      const deveUsarNumeracaoNativa = Boolean(numbering && numerarSecao);
+      // Seção com tipo="alpha|romano|romano-maiusculo": o rótulo vem escrito do DOM.
+      const deveUsarNumeracaoNativa = Boolean(numbering && numerarSecao && !lerRotuloLiteral(el));
       const segmentos = extrairSegmentosDeDom(el, {
         bold: Boolean(opcoes.secaoNegrito),
         tamanhoFonte: ehNivelRaiz(currentLevel) ? (opcoes.secaoTamanhoFonte || DOCUMENT_THEME.typography.sizes.sectionTitlePt) : opcoes.tamanhoFonte,
@@ -540,7 +550,9 @@ function converterElementosBlocoDom(
     // 5. Parágrafo (<p> ou <div data-word-type="paragrafo">)
     if (wordType === WORD_TIPO_PARAGRAFO || tag === 'p') {
       const levelPara = lerNivelDeNumeracao(el, nivelSecao);
-      const isNumerado = el.getAttribute(WORD_ATTR_NUMERADO) === 'true' || Boolean(el.querySelector(`[${WORD_ATTR_NUM}]`));
+      const isNumerado =
+        (el.getAttribute(WORD_ATTR_NUMERADO) === 'true' || Boolean(el.querySelector(`[${WORD_ATTR_NUM}]`))) &&
+        !lerRotuloLiteral(el);
       const alignAttr = el.getAttribute(WORD_ATTR_ALIGN) || el.style.textAlign;
       // O renderizador publica centro/esquerda/direita/justificar; a conversão
       // final (alinhamentoWord) aceita essa grafia e a inglesa.

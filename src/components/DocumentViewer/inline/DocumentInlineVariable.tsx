@@ -7,7 +7,8 @@ import {
   formatarHora,
   normalizarValorCampo,
 } from '../../../utils/documentUtils';
-import { BlocoMarkup, RunMarkup, analisarNiveisDosBlocos, parsearValorMarkup, rotuloAlfabetico } from '../../../utils/markupValorVariavel';
+import { BlocoMarkup, RunMarkup, analisarNiveisDosBlocos, parsearValorMarkup } from '../../../utils/markupValorVariavel';
+import { formatarRotuloSecao } from '../../../utils/numbering';
 
 export interface DocumentInlineVariableProps {
   id: string;
@@ -431,8 +432,9 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
     // embrulha o valor não desloca os itens para subnível.
     const { nivelBase } = analisarNiveisDosBlocos(blocos);
 
-    // Rótulo alfabético é local ao valor (a), b), c)…) e não consome a hierarquia.
-    const letrasPorNivel: Record<number, number> = {};
+    // Rótulos locais não consomem a hierarquia do documento. O contador é separado
+    // por tipo E nível: uma sequência romana maiúscula não continua a minúscula.
+    const contadorLocal: Record<string, number> = {};
     // Último rótulo emitido em cada nível: é a base do subnúmero do nível seguinte.
     const rotuloPorNivel: Record<number, string> = {};
     const filhosPorNivel: Record<number, number> = {};
@@ -463,10 +465,17 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       let rotulo = '';
       let literal = false;
       if (bloco.numerado) {
-        if (bloco.tipo === 'alpha') {
-          letrasPorNivel[nivel] = (letrasPorNivel[nivel] || 0) + 1;
-          rotulo = rotuloAlfabetico(letrasPorNivel[nivel] - 1);
+        if (bloco.tipo !== 'numero') {
+          // a) / i) / I) — contador próprio do tipo, por nível.
+          const chaveContador = `${bloco.tipo}:${nivel}`;
+          contadorLocal[chaveContador] = (contadorLocal[chaveContador] || 0) + 1;
+          rotulo = `${formatarRotuloSecao(contadorLocal[chaveContador], bloco.tipo)})`;
           literal = true;
+          rotuloPorNivel[nivel] = rotulo;
+          Object.keys(filhosPorNivel)
+            .map(Number)
+            .filter(n => n > nivel)
+            .forEach(n => delete filhosPorNivel[n]);
         } else if (nivel === nivelBase) {
           rotulo = rotulosBase[idx] || '';
           rotuloPorNivel[nivel] = rotulo;
@@ -475,7 +484,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
           const pai = rotuloPorNivel[nivel - 1] || rotuloPorNivel[nivelBase];
           if (pai) {
             filhosPorNivel[nivel] = (filhosPorNivel[nivel] || 0) + 1;
-            rotulo = `${pai.replace(/\.$/, '')}.${filhosPorNivel[nivel]}.`;
+            rotulo = `${pai.replace(/[.)\s]+$/, '')}.${filhosPorNivel[nivel]}.`;
             literal = true; // subnúmero não existe no numbering.xml: vai como texto
           }
           rotuloPorNivel[nivel] = rotulo;

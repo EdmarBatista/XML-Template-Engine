@@ -31,6 +31,7 @@
  */
 
 import { obterValorPorCaminho } from './caminhos';
+import { FormatoSecao, formatarRotuloSecao, letraAlfabetica, normalizarFormatoSecao } from './numbering';
 import { aplicarFiltroDocumento } from './mascaras';
 import type { DadosDocumento, ValorCampo } from '../types';
 import { motivoDoErro } from './erros';
@@ -48,14 +49,15 @@ export interface RunMarkup {
   subscrito?: boolean;
 }
 
-export type TipoRotulo = 'numero' | 'alpha';
+export type TipoRotulo = FormatoSecao;
 
 export interface BlocoMarkup {
   /** Recebe rótulo? `false` para `<secao numerar="false">` e `<br>`. */
   numerado: boolean;
   /**
    * `numero` usa a hierarquia do documento (7.10.1., 7.10.2. …);
-   * `alpha` usa rótulo local a), b), c)… dentro do próprio valor.
+   * `alpha` usa rótulo local a), b), c)…;
+   * `romano` / `romano-maiusculo` usam i), ii), iii)… / I), II), III)… dentro do valor.
    */
   tipo: TipoRotulo;
   /**
@@ -109,24 +111,17 @@ function numerarDesativado(atributos: string): boolean {
   return valor === 'false' || valor === '0' || valor === 'nao' || valor === 'não';
 }
 
-/** Lê `tipo="alpha"` (aceita também "letras" e "alfabetico"). */
+/**
+ * Lê `tipo="..."` do bloco. Aceita os mesmos nomes da `<secao>` do XML:
+ * alpha/letras/alfabetico, romano/roman e romano-maiusculo.
+ */
 function tipoDoBloco(atributos: string): TipoRotulo {
-  const valor = (lerAtributo(atributos, 'tipo') ?? '').toLowerCase();
-  if (['alpha', 'alfa', 'letras', 'letra', 'alfabetico', 'alfabético', 'abc'].includes(valor)) {
-    return 'alpha';
-  }
-  return 'numero';
+  return normalizarFormatoSecao(lerAtributo(atributos, 'tipo'));
 }
 
-/** Índice 0 → "a", 25 → "z", 26 → "aa" (planilha). */
+/** Índice 0 → "a)", 25 → "z)", 26 → "aa)". */
 export function rotuloAlfabetico(indice: number): string {
-  let n = Math.max(0, Math.floor(indice));
-  let resultado = '';
-  do {
-    resultado = String.fromCharCode(97 + (n % 26)) + resultado;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return `${resultado})`;
+  return `${letraAlfabetica(indice)})`;
 }
 
 /**

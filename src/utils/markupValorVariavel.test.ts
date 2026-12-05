@@ -130,6 +130,17 @@ describe('markup do valor da variável — <secao tipo="alpha">', () => {
     expect(contarQuebrasNumeradas(valor)).toBe(1);
   });
 
+  it('aceita tipo romano e romano-maiusculo', () => {
+    const blocos = parsearValorMarkup(
+      '<secao tipo="romano"><p>um</p></secao><secao tipo="romano-maiusculo"><p>dois</p></secao>'
+    )!;
+    expect(blocos.map(b => b.tipo)).toEqual(['romano', 'romano-maiusculo']);
+    // Rótulo local não consome a numeração do documento.
+    const valor =
+      '<secao><p>lead</p><secao tipo="romano"><p>um</p></secao><secao tipo="romano-maiusculo"><p>dois</p></secao></secao>';
+    expect(contarQuebrasNumeradas(valor)).toBe(0);
+  });
+
   it('aceita as variantes letras/alfabetico', () => {
     expect(parsearValorMarkup('<secao tipo="letras"><p>x</p></secao>')![0].tipo).toBe('alpha');
     expect(parsearValorMarkup('<secao tipo="alfabetico"><p>x</p></secao>')![0].tipo).toBe('alpha');

@@ -67,11 +67,26 @@ export const TagsValorToolbar: React.FC<TagsValorToolbarProps> = ({
     const inicio = el?.selectionStart ?? valor.length;
     const fim = el?.selectionEnd ?? inicio;
     const selecionado = valor.slice(inicio, fim);
+    const inserido = abre + selecionado + fecha;
+    const caret = inicio + abre.length + selecionado.length;
 
-    onChange(valor.slice(0, inicio) + abre + selecionado + fecha + valor.slice(fim));
+    // `insertText` entra no histórico nativo do campo: o Ctrl+Z desfaz a inserção da
+    // tag (e, antes dela, o texto digitado). Escrever no valor por estado do React
+    // apagaria esse histórico, que é justamente o que o usuário espera manter.
+    if (el && document.activeElement === el && typeof document.execCommand === 'function') {
+      try {
+        if (document.execCommand('insertText', false, inserido)) {
+          el.setSelectionRange(caret, caret);
+          return;
+        }
+      } catch {
+        // Navegador sem suporte: cai no caminho controlado abaixo.
+      }
+    }
+
+    onChange(valor.slice(0, inicio) + inserido + valor.slice(fim));
 
     // O React reescreve o valor no próximo render; o caret é recolocado depois dele.
-    const caret = inicio + abre.length + selecionado.length;
     requestAnimationFrame(() => {
       const atual = obterAlvo();
       if (!atual) return;

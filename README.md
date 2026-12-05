@@ -377,7 +377,7 @@ O documento suporta interpolação de variáveis, aplicação de filtros via sin
 |---|---|---|---|
 | **Títulos** | `<titulo>` | `alinhamento="centro\|esquerda\|direita"` | Título principal do documento (Nível 1 / H1). |
 | | `<subtitulo>` | `nivel="1\|2\|3\|..."`, `alinhamento="centro\|esquerda\|direita"` | Subtítulo ou cabeçalho temático de tópico com preservação de nível de tópicos (`outlineLevel`). Padrão: nível 2. |
-| **Seções** | `<secao>` | `titulo="..."`, `numerar="true\|false"`, `reiniciar="true\|false"` | Seção com aninhamento ilimitado, numeração sequencial (1., 1.1, 1.1.1...) e recuo progressivo de 0,5 cm por nível. |
+| **Seções** | `<secao>` | `titulo="..."`, `numerar="true\|false"`, `reiniciar="true\|false"`, `tipo="numero\|alpha\|romano\|romano-maiusculo"` | Seção com aninhamento ilimitado, numeração sequencial (1., 1.1, 1.1.1...) e recuo progressivo de 0,5 cm por nível. `tipo` troca só o rótulo da seção: `alpha` → a., b., c.; `romano` → i., ii., iii.; `romano-maiusculo` → I., II., III. |
 | **Parágrafos** | `<p>` | `alinhamento="justificar\|esquerda\|centro\|direita"` | Bloco de parágrafo puro de texto (sem atributos de nível ou estado de numeração), com formatação inline e quebra inteligente. |
 | **Divisores** | `<hr>` / `<hr/>` | — | Linha horizontal divisória entre blocos. |
 | **Listas** | `<lista>` | — | Lista com marcadores (bullet points). Contém tags `<item>`. |
@@ -406,6 +406,8 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 |---|---|
 | `<secao>` | Abre um subitem numerado do parágrafo, com a mesma numeração hierárquica das quebras de linha. |
 | `<secao tipo="alpha">` | Abre um subitem com rótulo local **a), b), c)…** (não consome a numeração do documento). |
+| `<secao tipo="romano">` | Abre um subitem com rótulo **i), ii), iii)…** (romano minúsculo, local ao valor). |
+| `<secao tipo="romano-maiusculo">` | Abre um subitem com rótulo **I), II), III)…** (romano maiúsculo, local ao valor). |
 | `<secao numerar="false">` | Abre um subitem **sem** número (não consome a contagem da hierarquia). |
 | `<secao>` dentro de `<secao>` | Abre um **subnível**: o item recebe subnúmero (ex.: `7.10.3.1.`) e recuo de 0,5 cm por nível. |
 | `<p>` | Delimita o texto do bloco dentro da `<secao>`. |
@@ -421,7 +423,7 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 
 `numerar` exige a sintaxe correta (`false`): um erro de digitação como `falsae` não desliga a numeração. O `<secao>` que apenas embrulha o valor inteiro não desloca os itens para subnível: a numeração começa no nível mais raso dos itens.
 
-No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por padrão) que insere esses trechos no cursor/seleção.
+No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por padrão) que insere esses trechos no cursor/seleção. A inserção entra no histórico do próprio campo: **Ctrl+Z** desfaz a tag e, antes dela, o texto digitado.
 
 ```xml
 <number id="criterio" label="Critério" tipo="number" />

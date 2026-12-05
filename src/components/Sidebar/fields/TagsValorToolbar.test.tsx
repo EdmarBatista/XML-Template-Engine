@@ -4,7 +4,7 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TagsValorToolbar } from './TagsValorToolbar';
 
 afterEach(() => {
@@ -62,6 +62,25 @@ describe('TagsValorToolbar', () => {
       document.querySelector('button[title*="alfabético"]') as HTMLElement
     );
     expect(campo.value).toBe('<secao tipo="alpha"><p></p></secao>');
+  });
+
+  it('usa insertText para manter o Ctrl+Z nativo', () => {
+    const exec = vi.fn(() => true);
+    (document as unknown as { execCommand: typeof exec }).execCommand = exec;
+
+    render(<CampoComToolbar inicial="abc" />);
+    abrirBarra();
+
+    const campo = document.querySelector('textarea') as HTMLTextAreaElement;
+    campo.focus();
+    campo.setSelectionRange(1, 3); // "bc"
+
+    fireEvent.click(document.querySelector('button[title="Negrito <b>"]') as HTMLElement);
+
+    // Inserção via comando do navegador: entra no histórico de desfazer do campo.
+    expect(exec).toHaveBeenCalledWith('insertText', false, '<b>bc</b>');
+
+    delete (document as unknown as { execCommand?: unknown }).execCommand;
   });
 
   it('insere a tag de cor com o valor do seletor', () => {

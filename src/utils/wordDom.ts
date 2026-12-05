@@ -36,6 +36,8 @@ export const WORD_ATTR_TIPO_LISTA = 'data-word-tipo-lista';
 export const WORD_ATTR_IGNORE = 'data-word-ignore';
 export const WORD_ATTR_ALIGN = 'data-word-align';
 export const WORD_ATTR_NUM = 'data-word-num';
+/** Rótulo escrito pelo renderizador (a), i), I)…): o Word não deve numerar nativamente. */
+export const WORD_ATTR_ROTULO_LITERAL = 'data-word-num-literal';
 
 /** Valores de `data-word-type` usados pelo conteudo de secao. */
 export const WORD_TIPO_TITULO = 'titulo';
@@ -117,6 +119,7 @@ export function atributosDeSecao(opcoes: {
   numeracaoPropria: boolean;
   numeracaoEfetiva: boolean;
   reiniciar: boolean;
+  rotuloLiteral?: boolean;
 }): Record<string, string> {
   return {
     [WORD_ATTR_TIPO]: WORD_TIPO_SECAO,
@@ -124,7 +127,13 @@ export function atributosDeSecao(opcoes: {
     [WORD_ATTR_NUMERAR]: opcoes.numeracaoPropria ? 'true' : 'false',
     [WORD_ATTR_NUMERAR_EFETIVO]: opcoes.numeracaoEfetiva ? 'true' : 'false',
     [WORD_ATTR_REINICIAR]: opcoes.reiniciar ? 'true' : 'false',
+    ...(opcoes.rotuloLiteral ? { [WORD_ATTR_ROTULO_LITERAL]: 'true' } : {}),
   };
+}
+
+/** O elemento (ou uma seção ancestral) usa rótulo escrito pelo renderizador? */
+export function lerRotuloLiteral(el: Element): boolean {
+  return el.closest(`[${WORD_ATTR_ROTULO_LITERAL}="true"]`) !== null;
 }
 
 /** Atributos `data-word-*` do container de conteudo da secao. */

@@ -1,4 +1,60 @@
 import { NumberingContext } from '../types';
+import { converterParaRomano } from './formatacao';
+
+/**
+ * Formato do rótulo de numeração de uma seção (e dos blocos dentro de um valor).
+ *
+ * - `numero`: hierarquia decimal do documento (1., 1.1., 7.10.3.);
+ * - `alpha`: letras (a., b., c.);
+ * - `romano`: algarismos romanos minúsculos (i., ii., iii.);
+ * - `romano-maiusculo`: algarismos romanos maiúsculos (I., II., III.).
+ */
+export type FormatoSecao = 'numero' | 'alpha' | 'romano' | 'romano-maiusculo';
+
+/** Normaliza o atributo `tipo="..."` de `<secao>` para um formato conhecido. */
+export function normalizarFormatoSecao(valor?: string | null): FormatoSecao {
+  const v = String(valor ?? '').trim().toLowerCase();
+  if (['alpha', 'alfa', 'letras', 'letra', 'alfabetico', 'alfabético', 'abc'].includes(v)) {
+    return 'alpha';
+  }
+  if (['romano', 'roman', 'romano-minusculo', 'romano_minusculo'].includes(v)) {
+    return 'romano';
+  }
+  if (
+    ['romano-maiusculo', 'romano_maiusculo', 'romano-maior', 'roman-upper', 'roman_upper', 'romano-maiúsculo'].includes(v)
+  ) {
+    return 'romano-maiusculo';
+  }
+  return 'numero';
+}
+
+/** Índice 0 → "a", 25 → "z", 26 → "aa" (mesma régua usada nos subitens alfabéticos). */
+export function letraAlfabetica(indice: number): string {
+  let n = Math.max(0, Math.floor(indice));
+  let resultado = '';
+  do {
+    resultado = String.fromCharCode(97 + (n % 26)) + resultado;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return resultado;
+}
+
+/**
+ * Rótulo de um número no formato pedido, sem pontuação: 1 → "1" / "a" / "i" / "I".
+ * Quem chama decide o sufixo (`.` no título da seção, `)` nos subitens do valor).
+ */
+export function formatarRotuloSecao(numero: number, formato: FormatoSecao): string {
+  switch (formato) {
+    case 'alpha':
+      return letraAlfabetica(numero - 1);
+    case 'romano':
+      return converterParaRomano(numero).toLowerCase();
+    case 'romano-maiusculo':
+      return converterParaRomano(numero);
+    default:
+      return String(numero);
+  }
+}
 
 export function calcularProximoNumero(
   contextoNumeracao: NumberingContext,

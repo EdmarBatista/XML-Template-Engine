@@ -6,6 +6,7 @@ import {
   atributosDeTituloDeSecao,
 } from '../../../utils/wordDom';
 import { calcularRecuoHierarquicoCm } from '../../../utils/domDocumentExtractor';
+import { formatarRotuloSecao, normalizarFormatoSecao } from '../../../utils/numbering';
 
 export interface DocumentSectionNodeProps {
   node: AstNode;
@@ -47,6 +48,9 @@ export function renderDocumentSectionNode(
   const titulo = String(node.atributos?.titulo || '').trim();
   const numerarSecao = node.atributos?.numerar !== 'false';
   const reiniciar = node.atributos?.reiniciar === 'true';
+  // `tipo="alpha|romano|romano-maiusculo"` muda só o rótulo desta seção; os filhos
+  // continuam a hierarquia usando esse rótulo como prefixo.
+  const formatoSecao = normalizarFormatoSecao(node.atributos?.tipo);
 
   if (reiniciar) {
     contextoNumeracao.next = 1;
@@ -70,9 +74,10 @@ export function renderDocumentSectionNode(
 
   if (titulo) {
     if (numerar) {
+      const rotulo = formatarRotuloSecao(contextoNumeracao.next, formatoSecao);
       const num = contextoNumeracao.prefixo
-        ? `${contextoNumeracao.prefixo}.${contextoNumeracao.next}`
-        : String(contextoNumeracao.next);
+        ? `${contextoNumeracao.prefixo}.${rotulo}`
+        : rotulo;
       contextoNumeracao.next++;
       contextoNumeracao.lastNumber = num;
       numStr = `${num}.`;
@@ -83,9 +88,10 @@ export function renderDocumentSectionNode(
       if (contextoNumeracao.lastNumber) {
         subPrefix = contextoNumeracao.lastNumber;
       } else {
+        const rotulo = formatarRotuloSecao(contextoNumeracao.next, formatoSecao);
         const num = contextoNumeracao.prefixo
-          ? `${contextoNumeracao.prefixo}.${contextoNumeracao.next}`
-          : String(contextoNumeracao.next);
+          ? `${contextoNumeracao.prefixo}.${rotulo}`
+          : rotulo;
         contextoNumeracao.next++;
         contextoNumeracao.lastNumber = num;
         subPrefix = num;
@@ -178,6 +184,8 @@ export function renderDocumentSectionNode(
         numeracaoPropria: numerarSecao,
         numeracaoEfetiva: numerar,
         reiniciar,
+        // Rótulo não-decimal não existe no numbering.xml do Word: sai como texto.
+        rotuloLiteral: numerar && formatoSecao !== 'numero',
       })}
       className={containerClass}
       style={degrauSecaoCm > 0 ? { marginLeft: `${degrauSecaoCm}cm` } : undefined}

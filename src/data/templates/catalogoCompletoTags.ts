@@ -125,6 +125,19 @@ export const catalogoCompletoTags: TemplateItem = {
             <p>Texto de exemplo demonstrando a variação da tag <b>&lt;secao numerar="false"&gt;</b> (ideal para anexos, glossários ou blocos de assinatura).</p>
         </secao>
 
+        <secao titulo="SEÇÃO COM RÓTULO ROMANO MINÚSCULO (TIPO=ROMANO)" tipo="romano" numerar="true">
+            <p>Exemplo de seção numerada em algarismos romanos minúsculos (i., ii., iii.).</p>
+            <p>Os parágrafos internos continuam a hierarquia a partir do rótulo: i.1., i.2.</p>
+        </secao>
+
+        <secao titulo="SEÇÃO COM RÓTULO ROMANO MAIÚSCULO (TIPO=ROMANO-MAIUSCULO)" tipo="romano-maiusculo" numerar="true">
+            <p>Exemplo de seção numerada em algarismos romanos maiúsculos (I., II., III.).</p>
+        </secao>
+
+        <secao titulo="SEÇÃO COM RÓTULO ALFABÉTICO (TIPO=ALPHA)" tipo="alpha" numerar="true">
+            <p>Exemplo de seção numerada com letras (a., b., c.).</p>
+        </secao>
+
         <!-- ================================================================= -->
         <!-- 2. TÍTULOS E CABEÇALHOS (<titulo>, <subtitulo>)                     -->
         <!-- ================================================================= -->
