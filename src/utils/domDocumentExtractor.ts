@@ -16,6 +16,14 @@ export interface SegmentoDom {
   fonte?: string;
   isParagraphBreak?: boolean;
   customNum?: string;
+  /**
+   * O rótulo da quebra é literal (ex.: "a)" de `<secao tipo="alpha">`), não vem da
+   * numeração nativa do Word. Nesse caso o texto do rótulo entra no run mesmo quando
+   * a numeração nativa está ativa, e o parágrafo sai sem `numPr`.
+   */
+  rotuloLiteral?: boolean;
+  superScript?: boolean;
+  subScript?: boolean;
   /** Segmento vindo de uma variável interpolada; a fronteira com o texto seguinte não ganha espaço. */
   origem?: 'variavel';
 }
@@ -179,8 +187,20 @@ export function extrairSegmentosDeDom(
 
   if (el.getAttribute('data-word-type') === 'soft-paragraph-break') {
     const customNum = el.getAttribute('data-word-num') || undefined;
-    const segs: SegmentoDom[] = [{ texto: '\n', isParagraphBreak: true, customNum, ...estiloAtual }];
-    if (customNum && !ignorarSpanNumeracao) {
+    const rotuloLiteral = el.getAttribute('data-word-num-literal') === 'true';
+    const segs: SegmentoDom[] = [
+      {
+        texto: '\n',
+        isParagraphBreak: true,
+        customNum,
+        // Só entra quando é literal: mantém o formato dos segmentos das quebras comuns.
+        ...(rotuloLiteral ? { rotuloLiteral: true } : {}),
+        ...estiloAtual,
+      },
+    ];
+    // Com numeração nativa do Word o rótulo vem do numbering.xml; o literal (a), b), c))
+    // não existe lá e precisa continuar como texto.
+    if (customNum && (!ignorarSpanNumeracao || rotuloLiteral)) {
       segs.push({ texto: `${customNum} `, bold: true, ...estiloAtual });
     }
     return segs;
@@ -269,9 +289,18 @@ export function extrairSegmentosDeDom(
 
   if (
     el.tagName === 'S' ||
+    el.tagName === 'DEL' ||
     el.classList.contains('line-through')
   ) {
     novoEstilo.strike = true;
+  }
+
+  if (el.tagName === 'SUP') {
+    novoEstilo.superScript = true;
+  }
+
+  if (el.tagName === 'SUB') {
+    novoEstilo.subScript = true;
   }
 
   if (

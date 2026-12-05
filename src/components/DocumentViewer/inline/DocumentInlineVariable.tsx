@@ -7,12 +7,17 @@ import {
   formatarHora,
   normalizarValorCampo,
 } from '../../../utils/documentUtils';
-import { BlocoMarkup, RunMarkup, parsearValorMarkup } from '../../../utils/markupValorVariavel';
+import { BlocoMarkup, RunMarkup, parsearValorMarkup, rotuloAlfabetico } from '../../../utils/markupValorVariavel';
 
 export interface DocumentInlineVariableProps {
   id: string;
   valorBruto: ValorCampo;
   valorExibido: string;
+  /**
+   * Valor com `{{outra_variavel}}` já resolvido, usado só para interpretar markup.
+   * Editar continua sempre sobre `valorBruto` (o texto que o usuário digitou).
+   */
+  valorMarkup?: ValorCampo;
   filtro?: string;
   listaForeach?: boolean;
   campo?: FieldMetadata;
@@ -34,6 +39,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
   id,
   valorBruto,
   valorExibido,
+  valorMarkup,
   filtro,
   listaForeach,
   campo,
@@ -401,40 +407,58 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
 
   // Tags no valor preenchido (<secao>, <b>, <i>, <u>, ...) viram blocos/runs formatados.
   // Filtros (hora, data, moeda) formatam o valor bruto, então nunca são markup.
-  const blocosMarkup = !filtro ? parsearValorMarkup(valorBruto) : null;
+  // `valorMarkup` já traz {{outra_variavel}} resolvido; editar continua sobre o valor bruto.
+  const blocosMarkup = !filtro ? parsearValorMarkup(valorMarkup !== undefined ? valorMarkup : valorBruto) : null;
 
   const renderRuns = (runs: RunMarkup[], chave: string) =>
     runs.map((run, i) => {
       let conteudo: React.ReactNode = run.texto;
+      if (run.subscrito) conteudo = <sub>{conteudo}</sub>;
+      if (run.sobrescrito) conteudo = <sup>{conteudo}</sup>;
+      if (run.riscado) conteudo = <s>{conteudo}</s>;
+      if (run.marcado) conteudo = <mark>{conteudo}</mark>;
       if (run.sublinhado) conteudo = <u>{conteudo}</u>;
       if (run.italico) conteudo = <em>{conteudo}</em>;
       if (run.negrito) conteudo = <strong>{conteudo}</strong>;
+      if (run.cor) conteudo = <span data-cor={run.cor}>{conteudo}</span>;
       return <React.Fragment key={`${chave}_${i}`}>{conteudo}</React.Fragment>;
     });
 
   const renderBlocosMarkup = (blocos: BlocoMarkup[]) => {
     const nums = extraNumbers || numeracaoInfo?.extraNumbers;
     let extraIdx = 0;
+    // Rótulo alfabético é local ao valor (a), b), c)…) e não consome a hierarquia.
+    let letraIdx = 0;
 
     return blocos.map((bloco, idx) => {
       if (idx === 0) {
         return <React.Fragment key={`${id}_mk_0`}>{renderRuns(bloco.runs, `${id}_mk_r0`)}</React.Fragment>;
       }
 
-      // Só blocos numerados consomem número: `<secao numerar="false">` e `<br>` saem sem.
-      let num: string | null = null;
-      if (bloco.numerado && nums && extraIdx < nums.length) {
-        num = nums[extraIdx];
-        extraIdx++;
+      // Só blocos numerados recebem rótulo: `<secao numerar="false">` e `<br>` saem sem.
+      let rotulo = '';
+      let literal = false;
+      if (bloco.numerado) {
+        if (bloco.tipo === 'alpha') {
+          rotulo = rotuloAlfabetico(letraIdx++);
+          literal = true;
+        } else if (nums && extraIdx < nums.length) {
+          rotulo = nums[extraIdx];
+          extraIdx++;
+        }
       }
 
       return (
         <React.Fragment key={`${id}_mk_${idx}`}>
-          <span data-word-type="soft-paragraph-break" data-word-num={num || ''}>
+          <span
+            data-word-type="soft-paragraph-break"
+            data-word-num={rotulo}
+            {...(literal ? { 'data-word-num-literal': 'true' } : {})}
+          >
             <br />
-            {num && (
+            {rotulo && (
               <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">
-                {num}
+                {rotulo}
               </span>
             )}
           </span>

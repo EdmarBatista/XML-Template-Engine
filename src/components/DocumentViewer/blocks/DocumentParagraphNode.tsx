@@ -9,7 +9,7 @@ import { normalizarAlinhamento } from '../../../utils/alinhamento';
 import { AstNode, NumberingContext, ContextoLocal, DadosDocumento } from '../../../types';
 import { dividirEmLinhas } from '../../../utils/paragraphs';
 import { calcularRecuoHierarquicoCm } from '../../../utils/domDocumentExtractor';
-import { contarQuebrasNumeradas } from '../../../utils/markupValorVariavel';
+import { contarQuebrasNumeradas, resolverVariaveisEmValor } from '../../../utils/markupValorVariavel';
 
 export interface DocumentParagraphNodeProps {
   /** Nós AST que compõem o corpo do parágrafo */
@@ -98,8 +98,9 @@ export function renderDocumentParagraphNodes({
               const val = escopo[varName] !== undefined ? escopo[varName] : obterValorPorCaminho(escopo, varName);
               if (typeof val === 'string') {
                 // Conta só as quebras que recebem número: markup (<secao numerar="false">,
-                // <br>) não consome número da hierarquia.
-                extraLineBreaks += contarQuebrasNumeradas(val);
+                // tipo="alpha", <br>) não consome número da hierarquia. O valor é resolvido
+                // antes porque {{outra_variavel}} pode trazer quebras próprias.
+                extraLineBreaks += contarQuebrasNumeradas(resolverVariaveisEmValor(val, escopo));
               }
             });
           }
@@ -107,7 +108,7 @@ export function renderDocumentParagraphNodes({
         if ((n.tipo === 'var' || n.tipo === 'variavel') && n.atributos?.id && escopo) {
           const val = escopo[n.atributos.id] !== undefined ? escopo[n.atributos.id] : obterValorPorCaminho(escopo, n.atributos.id);
           if (typeof val === 'string') {
-            extraLineBreaks += contarQuebrasNumeradas(val);
+            extraLineBreaks += contarQuebrasNumeradas(resolverVariaveisEmValor(val, escopo));
           }
         }
         if (n.filhos && Array.isArray(n.filhos)) {

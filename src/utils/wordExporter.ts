@@ -86,6 +86,8 @@ function segmentosParaRuns(segmentos: SegmentoDom[], opcoes: Required<WordExport
       underline: segmento.underline ? {} : undefined,
       strike: Boolean(segmento.strike),
       highlight: segmento.mark ? 'yellow' : undefined,
+      superScript: Boolean(segmento.superScript),
+      subScript: Boolean(segmento.subScript),
     });
   });
 }
@@ -572,7 +574,8 @@ function converterElementosBlocoDom(
               if (seg.isParagraphBreak) {
                 chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
                 currentChunk = [];
-                numerarChunk = Boolean(seg.customNum);
+                // Rótulo literal (a), b), c)) não vem do numbering.xml: não numera nativamente.
+                numerarChunk = Boolean(seg.customNum) && !seg.rotuloLiteral;
               } else {
                 currentChunk.push(seg);
               }
@@ -647,7 +650,7 @@ function converterElementosBlocoDom(
         if (seg.isParagraphBreak) {
           chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
           currentChunk = [];
-          numerarChunk = Boolean(seg.customNum);
+          numerarChunk = Boolean(seg.customNum) && !seg.rotuloLiteral;
         } else {
           currentChunk.push(seg);
         }

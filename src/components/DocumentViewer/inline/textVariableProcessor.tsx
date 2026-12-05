@@ -2,7 +2,7 @@ import React from 'react';
 import type { NumberingContext } from '../../../types';
 import { FormStructure, ContextoLocal, DadosDocumento, ValorCampo } from '../../../types';
 import { aplicarFiltroDocumento, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
-import { contarQuebrasNumeradas } from '../../../utils/markupValorVariavel';
+import { contarQuebrasNumeradas, resolverVariaveisEmValor } from '../../../utils/markupValorVariavel';
 import { DocumentInlineTableAccess } from './DocumentInlineTableAccess';
 import { DocumentInlineVariable } from './DocumentInlineVariable';
 import { DocumentInlineAutoTable } from './DocumentInlineAutoTable';
@@ -83,6 +83,13 @@ export function processarTextoComVariaveis({
       : valorBruto;
     const listaForeachEstaVar = isForeachVar && !ehCelulaForeach;
 
+    // `{{outra_variavel}}` dentro do valor (ex.: o texto de faturamento citando o prazo).
+    // Só a renderização usa o valor resolvido: editar continua sobre o texto digitado.
+    const valorBrutoResolvido =
+      typeof valorBrutoReal === 'string'
+        ? resolverVariaveisEmValor(valorBrutoReal, escopo)
+        : valorBrutoReal;
+
     // Se o valor for um array de objetos (tabela/grade de dados) e a chave representar uma tabela
     const isArrayOfObjects =
       Array.isArray(valorFormatado) &&
@@ -146,6 +153,17 @@ export function processarTextoComVariaveis({
       } else {
         textoExibicao = String(valorFormatado);
       }
+    }
+
+    // Valor que cita outros campos: mostra o texto já resolvido (o filtro, se houver,
+    // continua mandando — ele formata o valor do próprio campo).
+    if (
+      !filtro &&
+      typeof valorBrutoReal === 'string' &&
+      typeof valorBrutoResolvido === 'string' &&
+      valorBrutoResolvido !== valorBrutoReal
+    ) {
+      textoExibicao = valorBrutoResolvido;
     }
 
     // Se for acesso direto indexado a item/linha de tabela ou variável dentro de loop foreach
@@ -330,7 +348,8 @@ export function processarTextoComVariaveis({
       if (numeracaoInfo?.extraNumbers) {
         // Contagem baseada no valor bruto: markup (<secao>, <b>, ...) e quebras de linha
         // contam igual ao que o DocumentParagraphNode reservou para esta variável.
-        const baseQuebras = typeof valorBrutoReal === 'string' ? valorBrutoReal : textoExibicao;
+        const baseQuebras =
+          typeof valorBrutoReal === 'string' ? valorBrutoResolvido : textoExibicao;
         const breaksNeeded = contarQuebrasNumeradas(baseQuebras);
         if (breaksNeeded > 0) {
           varExtraNumbers = numeracaoInfo.extraNumbers.slice(0, breaksNeeded);
@@ -344,6 +363,7 @@ export function processarTextoComVariaveis({
           id={chaveReal}
           valorBruto={valorBrutoReal}
           valorExibido={textoExibicao}
+          valorMarkup={valorBrutoResolvido}
           filtro={filtro}
           listaForeach={listaForeachEstaVar}
           campo={estrutura.campos[chaveReal]}

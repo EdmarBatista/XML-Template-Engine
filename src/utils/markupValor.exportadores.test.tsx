@@ -47,12 +47,12 @@ const conteudo: AstNode = {
   ],
 };
 
-function montarDocumento() {
+function montarDocumento(valor: string = VALOR_COM_TAGS, dadosExtra: Record<string, unknown> = {}) {
   render(
     <div id="documento-visualizado">
       <DocumentViewer
         conteudo={conteudo}
-        dados={{ periodo_faturamento: VALOR_COM_TAGS }}
+        dados={{ periodo_faturamento: valor, ...dadosExtra }}
         estrutura={estrutura}
         ultimoCampoAlterado={null}
         versaoCampoAlterado={0}
@@ -190,5 +190,102 @@ describe('valor de variável com tags — exportação', () => {
     expect(json).toContain('"italics":true');
     expect(json).toContain('"decoration":["underline"]');
     expect(json).not.toContain('<secao');
+  });
+});
+
+describe('valor com tags — formatação estendida', () => {
+  const VALOR_FORMATOS =
+    '<secao><p><s>riscado</s> <mark>marca</mark> <sup>sup</sup> <sub>sub</sub> ' +
+    '<cor cor="#dc2626">vermelho</cor></p></secao>';
+
+  it('renderiza riscado, marca, sobrescrito, subscrito e cor', () => {
+    const documento = montarDocumento(VALOR_FORMATOS);
+
+    expect(documento.querySelector('s')?.textContent).toBe('riscado');
+    expect(documento.querySelector('mark')?.textContent).toBe('marca');
+    expect(documento.querySelector('sup')?.textContent).toBe('sup');
+    expect(documento.querySelector('sub')?.textContent).toBe('sub');
+    expect(documento.querySelector('[data-cor="#dc2626"]')?.textContent).toBe('vermelho');
+  });
+
+  it('Word: exporta strike, highlight, vertAlign e color', async () => {
+    const documento = montarDocumento(VALOR_FORMATOS);
+    const blob = await exportarParaWord(documento, 'formatos.docx');
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+
+    expect(runComTexto(xml, 'riscado')).toContain('<w:strike/>');
+    expect(runComTexto(xml, 'marca')).toContain('<w:highlight w:val="yellow"/>');
+    expect(runComTexto(xml, 'sup')).toContain('<w:vertAlign w:val="superscript"/>');
+    expect(runComTexto(xml, 'sub')).toContain('<w:vertAlign w:val="subscript"/>');
+    expect(runComTexto(xml, 'vermelho')).toContain('<w:color w:val="DC2626"/>');
+  });
+
+  it('PDF: exporta strike, marca, sup/sub e cor', async () => {
+    let docDefinition: unknown = null;
+    (window as unknown as { pdfMake: unknown }).pdfMake = {
+      createPdf: (doc: unknown) => {
+        docDefinition = doc;
+        return { download: () => Promise.resolve() };
+      },
+    };
+
+    const documento = montarDocumento(VALOR_FORMATOS);
+    await exportarParaPdf(documento, 'formatos.pdf');
+
+    const json = JSON.stringify(docDefinition);
+    expect(json).toContain('"decoration":["lineThrough"]');
+    expect(json).toContain('"background":"yellow"');
+    expect(json).toContain('"sup":true');
+    expect(json).toContain('"sub":true');
+    expect(json).toContain('"color":"#DC2626"');
+  });
+});
+
+describe('valor com tags — <secao tipo="alpha">', () => {
+  const VALOR_ALPHA =
+    '<secao tipo="alpha"><p>primeiro</p></secao>' +
+    '<secao tipo="alpha"><p>segundo</p></secao>' +
+    '<secao tipo="alpha"><p>terceiro</p></secao>';
+
+  it('rotula a), b) e marca o rótulo como literal', () => {
+    const documento = montarDocumento(VALOR_ALPHA);
+    const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
+
+    expect(quebras).toHaveLength(2);
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['a)', 'b)']);
+    expect(quebras.every(q => q.getAttribute('data-word-num-literal') === 'true')).toBe(true);
+  });
+
+  it('Word com numeração nativa: usa o rótulo literal e não aplica numPr', async () => {
+    const documento = montarDocumento(VALOR_ALPHA);
+    const blob = await exportarParaWord(documento, 'alpha.docx', { ativarNumeracaoDocumento: true });
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+
+    const segundo = paragrafoComTexto(xml, 'segundo');
+    expect(segundo).not.toContain('<w:numPr');
+    expect(segundo).toContain('a)');
+  });
+});
+
+describe('valor com tags — interpolação de outra variável', () => {
+  it('mostra o valor resolvido na tela e no DOCX', async () => {
+    const documento = montarDocumento('Faturamento em {{prazo}} dias', { prazo: 30 });
+    expect(documento.textContent).toContain('Faturamento em 30 dias');
+    expect(documento.textContent).not.toContain('{{prazo}}');
+
+    const blob = await exportarParaWord(documento, 'interp.docx');
+    const texto = await textoDoDocx(blob);
+    expect(texto).toContain('Faturamento em 30 dias');
+  });
+
+  it('resolve dentro de bloco com markup', () => {
+    const documento = montarDocumento(
+      '<secao><p>entrega em {{prazo}} dias</p></secao><secao><p>{{nome}}</p></secao>',
+      { prazo: 30, nome: 'Fulano' }
+    );
+    expect(documento.textContent).toContain('entrega em 30 dias');
+    expect(documento.textContent).toContain('Fulano');
   });
 });

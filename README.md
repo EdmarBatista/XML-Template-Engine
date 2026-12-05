@@ -405,12 +405,20 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 | Tag no valor | Efeito |
 |---|---|
 | `<secao>` | Abre um subitem numerado do parágrafo, com a mesma numeração hierárquica das quebras de linha. |
+| `<secao tipo="alpha">` | Abre um subitem com rótulo local **a), b), c)…** (não consome a numeração do documento). |
 | `<secao numerar="false">` | Abre um subitem **sem** número (não consome a contagem da hierarquia). |
 | `<p>` | Delimita o texto do bloco dentro da `<secao>`. |
 | `<b>` / `<strong>`, `<i>` / `<em>`, `<u>` | Negrito, itálico e sublinhado no trecho. |
+| `<s>` / `<del>` | Texto riscado. |
+| `<mark>` | Marca-texto (destaque amarelo). |
+| `<cor cor="#dc2626">` | Cor do texto (hex, `rgb(...)` ou nome CSS). |
+| `<sup>` / `<sub>` | Sobrescrito / subscrito (ex.: m³, 10⁶, ART). |
 | `<br>` | Quebra de linha sem numeração. |
+| `{{outra_variavel}}` | Interpola outro campo, inclusive com filtro (`{{valor \| moeda}}`). Vale até 3 níveis de encadeamento. |
 
 A quebra de linha comum continua funcionando como antes (cada linha vira um subitem numerado). Qualquer outra tag — ou um `<` solto, como em `prazo < 10 dias` — permanece texto literal.
+
+No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por padrão) que insere esses trechos no cursor/seleção.
 
 ```xml
 <number id="criterio" label="Critério" tipo="number" />
@@ -420,7 +428,8 @@ A quebra de linha comum continua funcionando como antes (cada linha vira um subi
 ```text
 <secao><p>entrega e aceite do levantamento cadastral;</p></secao>
 <secao><p>entrega e aceite da versão <b>preliminar</b> do projeto;</p></secao>
-<secao numerar="false"><p>Observação: itens <i>não</i> sujeitos a faturamento.</p></secao>
+<secao tipo="alpha"><p>documentação com ART/RRT, em dia {{prazo_vigencia}};</p></secao>
+<secao numerar="false"><p>Observação: itens <i>não</i> sujeitos a faturamento (<s>revogado</s>).</p></secao>
 ```
 
 ---

@@ -98,6 +98,9 @@ interface PdfTexto {
   decoration?: ('underline' | 'lineThrough')[];
   background?: string;
   color?: string;
+  /** Sobrescrito / subscrito (o pdfmake reduz e desloca o run). */
+  sup?: boolean;
+  sub?: boolean;
 }
 
 interface PdfCelula {
@@ -154,6 +157,8 @@ function segmentosParaPdfText(segmentos: SegmentoDom[], corPadrao?: string): Pdf
       decoration: decorations.length > 0 ? decorations : undefined,
       background: seg.mark ? 'yellow' : undefined,
       color: cor,
+      sup: seg.superScript ? true : undefined,
+      sub: seg.subScript ? true : undefined,
     };
   });
 }

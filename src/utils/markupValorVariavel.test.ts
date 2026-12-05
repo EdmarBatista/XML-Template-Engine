@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   contarQuebrasNumeradas,
   parsearValorMarkup,
+  resolverVariaveisEmValor,
+  rotuloAlfabetico,
   valorTemMarkup,
 } from './markupValorVariavel';
 
@@ -84,5 +86,86 @@ describe('markup do valor da variável — contagem das quebras numeradas', () =
     expect(contarQuebrasNumeradas('sem quebra')).toBe(0);
     expect(contarQuebrasNumeradas('')).toBe(0);
     expect(contarQuebrasNumeradas(null)).toBe(0);
+  });
+});
+
+describe('markup do valor da variável — formatação estendida', () => {
+  it('reconhece riscado, marca-texto, cor, sobrescrito e subscrito', () => {
+    const blocos = parsearValorMarkup(
+      '<secao><p><s>riscado</s> <mark>marca</mark> <sup>sup</sup> <sub>sub</sub> ' +
+        '<cor cor="#dc2626">vermelho</cor></p></secao>'
+    )!;
+    const runs = blocos[0].runs;
+
+    expect(runs.find(r => r.texto === 'riscado')?.riscado).toBe(true);
+    expect(runs.find(r => r.texto === 'marca')?.marcado).toBe(true);
+    expect(runs.find(r => r.texto === 'sup')?.sobrescrito).toBe(true);
+    expect(runs.find(r => r.texto === 'sub')?.subscrito).toBe(true);
+    expect(runs.find(r => r.texto === 'vermelho')?.cor).toBe('#dc2626');
+  });
+
+  it('aceita <del> como riscado e <cor color> como alias', () => {
+    const blocos = parsearValorMarkup('<del>fora</del> <cor color="blue">azul</cor>')!;
+    expect(blocos[0].runs.find(r => r.texto === 'fora')?.riscado).toBe(true);
+    expect(blocos[0].runs.find(r => r.texto === 'azul')?.cor).toBe('blue');
+  });
+});
+
+describe('markup do valor da variável — <secao tipo="alpha">', () => {
+  it('marca o bloco como alfabético e reserva os rótulos locais', () => {
+    const blocos = parsearValorMarkup(
+      '<secao tipo="alpha"><p>um</p></secao><secao tipo="alpha"><p>dois</p></secao>'
+    )!;
+    expect(blocos.map(b => b.tipo)).toEqual(['alpha', 'alpha']);
+    expect(blocos.every(b => b.numerado)).toBe(true);
+    expect(rotuloAlfabetico(0)).toBe('a)');
+    expect(rotuloAlfabetico(25)).toBe('z)');
+    expect(rotuloAlfabetico(26)).toBe('aa)');
+  });
+
+  it('não consome numeração do documento (contagem só dos blocos numéricos)', () => {
+    const valor =
+      '<secao tipo="alpha"><p>um</p></secao><secao tipo="alpha"><p>dois</p></secao><secao><p>três</p></secao>';
+    expect(contarQuebrasNumeradas(valor)).toBe(1);
+  });
+
+  it('aceita as variantes letras/alfabetico', () => {
+    expect(parsearValorMarkup('<secao tipo="letras"><p>x</p></secao>')![0].tipo).toBe('alpha');
+    expect(parsearValorMarkup('<secao tipo="alfabetico"><p>x</p></secao>')![0].tipo).toBe('alpha');
+    expect(parsearValorMarkup('<secao><p>x</p></secao>')![0].tipo).toBe('numero');
+  });
+});
+
+describe('markup do valor da variável — interpolação de outra variável', () => {
+  const escopo = {
+    prazo: 30,
+    valor: 1234.5,
+    nome: 'Fulano',
+    outro_campo: '{{prazo}} dias',
+    ciclo: '{{ciclo}}',
+  };
+
+  it('resolve a variável e aplica filtro', () => {
+    expect(resolverVariaveisEmValor('prazo de {{prazo}} dias', escopo)).toBe('prazo de 30 dias');
+    expect(resolverVariaveisEmValor('{{valor | moeda}}', escopo)).toContain('1.234,50');
+  });
+
+  it('resolve encadeamento com limite de profundidade', () => {
+    expect(resolverVariaveisEmValor('{{outro_campo}}', escopo)).toBe('30 dias');
+  });
+
+  it('mantém a variável literal quando não existe ou está vazia', () => {
+    expect(resolverVariaveisEmValor('{{inexistente}}', escopo)).toBe('{{inexistente}}');
+    expect(resolverVariaveisEmValor('{{vazio}}', { vazio: '' })).toBe('{{vazio}}');
+  });
+
+  it('não entra em laço em autorreferência', () => {
+    const resultado = resolverVariaveisEmValor('{{ciclo}}', escopo);
+    expect(resultado).toContain('{{ciclo}}');
+  });
+
+  it('texto sem interpolação passa intacto', () => {
+    expect(resolverVariaveisEmValor('sem variável', escopo)).toBe('sem variável');
+    expect(resolverVariaveisEmValor('<secao><p>x</p></secao>', escopo)).toBe('<secao><p>x</p></secao>');
   });
 });
