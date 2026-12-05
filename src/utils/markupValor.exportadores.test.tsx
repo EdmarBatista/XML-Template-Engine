@@ -361,3 +361,37 @@ describe('valor com tags — <secao> aninhada (subníveis)', () => {
     expect(filho!.margin![0]).toBeGreaterThan(pai!.margin![0]);
   });
 });
+
+describe('valor com tags — quebras de linha', () => {
+  // Igual ao XML normal: cada linha não-vazia vira uma linha do documento (numerada
+  // pelo contexto) e linhas em branco são ignoradas.
+  const VALOR =
+    '<secao><p>(i) um</p></secao>\n\n(v) análise.\nA contratada.\n\nO cronograma físico.';
+
+  it('cada linha vira um item numerado; linha vazia é ignorada', () => {
+    const documento = montarDocumento(VALOR);
+    const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
+
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.2.', '1.3.', '1.4.']);
+
+    const texto = documento.textContent || '';
+    expect(texto).toContain('(v) análise.');
+    expect(texto).toContain('A contratada.');
+    expect(texto).toContain('O cronograma físico.');
+    // A quebra virou linha de verdade: nada de texto corrido com quebra embutida.
+    expect(documento.textContent || '').not.toContain(String.fromCharCode(10));
+  });
+
+  it('Word: cada linha vira um parágrafo próprio, sem <w:br/> no meio', async () => {
+    const documento = montarDocumento(VALOR);
+    const blob = await exportarParaWord(documento, 'quebras.docx', {
+      ativarNumeracaoDocumento: true,
+    });
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+
+    expect(paragrafoComTexto(xml, 'A contratada.')).not.toContain('<w:br/>');
+    expect(paragrafoComTexto(xml, 'O cronograma físico.')).not.toContain('<w:br/>');
+    expect(paragrafoComTexto(xml, 'A contratada.')).toContain('<w:numPr');
+  });
+});

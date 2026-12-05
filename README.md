@@ -414,12 +414,12 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 | `<mark>` | Marca-texto (destaque amarelo). |
 | `<cor cor="#dc2626">` | Cor do texto (hex, `rgb(...)` ou nome CSS). |
 | `<sup>` / `<sub>` | Sobrescrito / subscrito (ex.: m³, 10⁶, ART). |
-| `<br>` | Quebra de linha sem numeração. |
+| `<br>` | Quebra a linha, como no XML: a próxima linha recebe o número do contexto. |
 | `{{outra_variavel}}` | Interpola outro campo, inclusive com filtro (`{{valor \| moeda}}`). Vale até 3 níveis de encadeamento. |
 
-A quebra de linha comum continua funcionando como antes (cada linha vira um subitem numerado). Qualquer outra tag — ou um `<` solto, como em `prazo < 10 dias` — permanece texto literal.
+**Quebras de linha** seguem a mesma regra do XML do modelo (`dividirEmLinhas`): cada linha não-vazia vira uma linha do documento, numerada pelo contexto, e **linhas em branco são ignoradas**. `<br>` faz o mesmo. Qualquer outra tag — ou um `<` solto, como em `prazo < 10 dias` — permanece texto literal.
 
-`numerar` aceita `false`, `falso` e variações digitadas à mão (ex.: `falsae`). O `<secao>` que apenas embrulha o valor inteiro não desloca os itens para subnível: a numeração começa no nível mais raso dos itens.
+`numerar` exige a sintaxe correta (`false`): um erro de digitação como `falsae` não desliga a numeração. O `<secao>` que apenas embrulha o valor inteiro não desloca os itens para subnível: a numeração começa no nível mais raso dos itens.
 
 No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por padrão) que insere esses trechos no cursor/seleção.
 

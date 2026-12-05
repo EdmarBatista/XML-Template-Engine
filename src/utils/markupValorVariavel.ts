@@ -100,14 +100,13 @@ function lerAtributo(atributos: string, nome: string): string | null {
 /**
  * Lê `numerar="false"`.
  *
- * Tolera variações digitadas à mão ("falso", "false", erro de digitação como "falsae"):
- * o atributo é texto livre no valor do campo, não passa por validação de XML.
+ * Comparação exata com o valor documentado: o usuário precisa digitar a sintaxe
+ * correta (`false`). Um erro de digitação como `falsae` não desliga a numeração —
+ * o valor continua numerado, sinalizando o engano em vez de mascará-lo.
  */
 function numerarDesativado(atributos: string): boolean {
   const valor = (lerAtributo(atributos, 'numerar') ?? '').trim().toLowerCase();
-  if (!valor) return false;
-  if (valor === '0' || valor === 'nao' || valor === 'não' || valor === 'no') return true;
-  return valor.startsWith('fals');
+  return valor === 'false' || valor === '0' || valor === 'nao' || valor === 'não';
 }
 
 /** Lê `tipo="alpha"` (aceita também "letras" e "alfabetico"). */
@@ -175,10 +174,10 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
   const nivelAtual = () => Math.max(1, pilhaSecoes.length);
   const numeracaoHerdada = () => pilhaSecoes.every(Boolean);
 
-  const iniciarBloco = (): BlocoMarkup => {
+  const iniciarBloco = (numeradoForcado?: boolean): BlocoMarkup => {
     if (!atual) {
       atual = {
-        numerado: numeradoAtual && numeracaoHerdada(),
+        numerado: numeradoForcado ?? (numeradoAtual && numeracaoHerdada()),
         tipo: tipoAtual,
         nivel: nivelAtual(),
         runs: [],
@@ -204,17 +203,20 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
 
   const adicionarTexto = (texto: string) => {
     if (!texto) return;
-    const bloco = iniciarBloco();
-    const run = estiloAtual();
-    run.texto = decodificarEntidades(texto);
-    bloco.runs.push(run);
-  };
+    // Mesma regra do `dividirEmLinhas` para o XML normal: cada `\n` abre uma nova
+    // linha (com o número do contexto) e linhas vazias são ignoradas. É o que faz
+    // o valor digitado se comportar como o texto de um <p> do modelo.
+    const partes = texto.split(/\r?\n/);
+    partes.forEach((parte, i) => {
+      if (i > 0) fecharBloco();
+      const trecho = i === 0 ? parte : parte.replace(/^\s+/, '');
+      if (!trecho.trim()) return;
 
-  /** Quebra de linha literal (`\n`) ou `<br>`: fecha o bloco e abre o próximo. */
-  const quebrar = (numerado: boolean) => {
-    fecharBloco();
-    numeradoAtual = numerado;
-    tipoAtual = 'numero';
+      const bloco = iniciarBloco();
+      const run = estiloAtual();
+      run.texto = decodificarEntidades(trecho);
+      bloco.runs.push(run);
+    });
   };
 
   let ultimoIndex = 0;
@@ -277,7 +279,9 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
     }
 
     if (nome === 'br') {
-      quebrar(false);
+      // No XML normal o <br> também fecha a linha e a próxima recebe número do
+      // contexto. Aqui vale a mesma regra (não é uma linha "sem número").
+      fecharBloco();
       continue;
     }
 

@@ -56,10 +56,10 @@ describe('markup do valor da variável — blocos', () => {
     expect(run.italico).toBe(true);
   });
 
-  it('br quebra a linha sem consumir número', () => {
+  it('br quebra a linha como no XML normal (nova linha numerada)', () => {
     const blocos = parsearValorMarkup('linha 1<br>linha 2')!;
     expect(blocos).toHaveLength(2);
-    expect(blocos[1].numerado).toBe(false);
+    expect(blocos.every(b => b.numerado)).toBe(true);
   });
 
   it('tag desconhecida continua sendo texto literal', () => {
@@ -195,9 +195,12 @@ describe('markup do valor da variável — <secao> aninhada (subníveis)', () =>
     expect(blocos.every(b => !b.numerado)).toBe(true);
   });
 
-  it('tolera erro de digitação em numerar (falsae/falso)', () => {
-    expect(parsearValorMarkup('<secao numerar="falsae"><p>x</p></secao>')![0].numerado).toBe(false);
-    expect(parsearValorMarkup('<secao numerar="falso"><p>x</p></secao>')![0].numerado).toBe(false);
+  it('exige a sintaxe exata em numerar: erro de digitação não desliga a numeração', () => {
+    expect(parsearValorMarkup('<secao numerar="false"><p>x</p></secao>')![0].numerado).toBe(false);
+    // "falsae"/"falso" não são valores válidos: continuam numerando, como qualquer
+    // atributo digitado errado deve denunciar o engano em vez de mascará-lo.
+    expect(parsearValorMarkup('<secao numerar="falsae"><p>x</p></secao>')![0].numerado).toBe(true);
+    expect(parsearValorMarkup('<secao numerar="falso"><p>x</p></secao>')![0].numerado).toBe(true);
     expect(parsearValorMarkup('<secao numerar="true"><p>x</p></secao>')![0].numerado).toBe(true);
   });
 
@@ -206,5 +209,32 @@ describe('markup do valor da variável — <secao> aninhada (subníveis)', () =>
       '<secao><p>lead</p><secao><p>a</p></secao><secao><p>b</p></secao><secao><p>c</p><secao><p>c1</p></secao></secao></secao>'
     )!;
     expect(analisarNiveisDosBlocos(blocos)).toEqual({ nivelBase: 2, consumidores: 3 });
+  });
+});
+
+
+describe('markup do valor da variável — quebras de linha', () => {
+  // Mesma regra do `dividirEmLinhas` do XML normal: cada linha vira um bloco
+  // (numerado pelo contexto) e linhas vazias são descartadas.
+  it('quebra simples separa as linhas', () => {
+    const blocos = parsearValorMarkup('<p>linha 1\nlinha 2</p>')!;
+    expect(blocos).toHaveLength(2);
+    expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual(['linha 1', 'linha 2']);
+    expect(blocos.every(b => b.numerado)).toBe(true);
+  });
+
+  it('linhas vazias são ignoradas', () => {
+    const blocos = parsearValorMarkup('<p>um\n\n\ndois</p>')!;
+    expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual(['um', 'dois']);
+  });
+
+  it('<br> separa como uma quebra de linha', () => {
+    const blocos = parsearValorMarkup('<p>antes<br>depois</p>')!;
+    expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual(['antes', 'depois']);
+  });
+
+  it('remove a indentação que sobrou no começo da nova linha', () => {
+    const blocos = parsearValorMarkup('<p>a\n    b</p>')!;
+    expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual(['a', 'b']);
   });
 });
