@@ -6,6 +6,8 @@
 
 > **Separação de responsabilidades:** esta IA não deve editar o XML do TR AGU, os JSONs do template, os ZIPs do template ou os grupos/campos do formulário. Essas tarefas pertencem à outra IA.
 
+> **Status (05/12/2026): documento histórico.** A pauta de remoção dos quatro recursos (seções 1–8) foi concluída e o código atual não tem mais `obrigatorio`, `mensagem_pendencia`, `qtde_linhas()` nem `tem_linhas()`. Os dois relatórios citados na seção 2 (`RELATORIO_ALTERACOES_PACOTE8_ENGINE_E_CONTROLES.md` e `VERIFICACAO_INDEPENDENTE_PACOTE8.md`) **não existem neste repositório**. Para o estado atual do produto e do schema, a fonte é o `README.md`; a seção 9 (atualização de dependências e CDN) continua valendo como procedimento.
+
 ## 1. Decisão do usuário
 
 O usuário decidiu não utilizar e quer remover do próprio XML-Template-Engine os quatro recursos abaixo:

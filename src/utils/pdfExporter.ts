@@ -512,17 +512,56 @@ function converterElementosBlocoDomPdf(
       if (normalizados.length > 0) {
         // Mesma regra do Word: recuo do nível efetivo do parágrafo.
         const recuoFinalPt = cmParaPt(calcularRecuoHierarquicoCm(levelPara));
+        const alinhamento = alinhamentoPdf(
+          el.getAttribute(WORD_ATTR_ALIGN) || el.style.textAlign || opcoes.alinhamento || 'justificar'
+        );
 
-        resultado.push({
-          text: segmentosParaPdfText(normalizados),
-          fontSize: opcoes.tamanhoFonte,
-          alignment: alinhamentoPdf(
-              el.getAttribute(WORD_ATTR_ALIGN) || el.style.textAlign || opcoes.alinhamento || 'justificar'
-            ),
-          margin: [recuoFinalPt, DOCUMENT_THEME.spacing.paragraph.beforePt, 0, DOCUMENT_THEME.spacing.paragraph.afterPt],
-          lineHeight: DOCUMENT_THEME.typography.lineHeights.body,
-          color: opcoes.corTexto,
-        });
+        // Subníveis de <secao> dentro do valor têm recuo próprio por linha. O pdfmake
+        // não aplica recuo a uma linha isolada dentro do mesmo texto, então o parágrafo
+        // é dividido em blocos — só quando existe algum recuo, para não alterar a saída
+        // dos documentos que não usam markup.
+        const temIndentacao = normalizados.some(s => (s.indentCm || 0) > 0);
+        if (temIndentacao) {
+          const blocos: { segmentos: typeof normalizados; indentCm: number }[] = [];
+          let atual: typeof normalizados = [];
+          let indentAtual = 0;
+          normalizados.forEach(seg => {
+            if (seg.isParagraphBreak) {
+              blocos.push({ segmentos: atual, indentCm: indentAtual });
+              atual = [];
+              indentAtual = seg.indentCm || 0;
+            } else {
+              atual.push(seg);
+            }
+          });
+          blocos.push({ segmentos: atual, indentCm: indentAtual });
+
+          blocos.forEach((bloco, i) => {
+            if (!bloco.segmentos.some(s => s.texto.trim().length > 0)) return;
+            resultado.push({
+              text: segmentosParaPdfText(bloco.segmentos),
+              fontSize: opcoes.tamanhoFonte,
+              alignment: alinhamento,
+              margin: [
+                recuoFinalPt + cmParaPt(bloco.indentCm),
+                i === 0 ? DOCUMENT_THEME.spacing.paragraph.beforePt : 0,
+                0,
+                i === blocos.length - 1 ? DOCUMENT_THEME.spacing.paragraph.afterPt : 0,
+              ],
+              lineHeight: DOCUMENT_THEME.typography.lineHeights.body,
+              color: opcoes.corTexto,
+            });
+          });
+        } else {
+          resultado.push({
+            text: segmentosParaPdfText(normalizados),
+            fontSize: opcoes.tamanhoFonte,
+            alignment: alinhamento,
+            margin: [recuoFinalPt, DOCUMENT_THEME.spacing.paragraph.beforePt, 0, DOCUMENT_THEME.spacing.paragraph.afterPt],
+            lineHeight: DOCUMENT_THEME.typography.lineHeights.body,
+            color: opcoes.corTexto,
+          });
+        }
       }
       return;
     }

@@ -22,6 +22,8 @@ export interface SegmentoDom {
    * a numeração nativa está ativa, e o parágrafo sai sem `numPr`.
    */
   rotuloLiteral?: boolean;
+  /** Recuo do bloco (cm), usado pelos subníveis de <secao> dentro do valor. */
+  indentCm?: number;
   superScript?: boolean;
   subScript?: boolean;
   /** Segmento vindo de uma variável interpolada; a fronteira com o texto seguinte não ganha espaço. */
@@ -188,6 +190,8 @@ export function extrairSegmentosDeDom(
   if (el.getAttribute('data-word-type') === 'soft-paragraph-break') {
     const customNum = el.getAttribute('data-word-num') || undefined;
     const rotuloLiteral = el.getAttribute('data-word-num-literal') === 'true';
+    const indentAttr = el.getAttribute('data-word-indent-cm');
+    const indentCm = indentAttr ? Number(indentAttr) || 0 : 0;
     const segs: SegmentoDom[] = [
       {
         texto: '\n',
@@ -195,6 +199,7 @@ export function extrairSegmentosDeDom(
         customNum,
         // Só entra quando é literal: mantém o formato dos segmentos das quebras comuns.
         ...(rotuloLiteral ? { rotuloLiteral: true } : {}),
+        ...(indentCm > 0 ? { indentCm } : {}),
         ...estiloAtual,
       },
     ];

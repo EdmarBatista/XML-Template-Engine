@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analisarNiveisDosBlocos,
   contarQuebrasNumeradas,
   parsearValorMarkup,
   resolverVariaveisEmValor,
@@ -167,5 +168,43 @@ describe('markup do valor da variável — interpolação de outra variável', (
   it('texto sem interpolação passa intacto', () => {
     expect(resolverVariaveisEmValor('sem variável', escopo)).toBe('sem variável');
     expect(resolverVariaveisEmValor('<secao><p>x</p></secao>', escopo)).toBe('<secao><p>x</p></secao>');
+  });
+});
+
+describe('markup do valor da variável — <secao> aninhada (subníveis)', () => {
+  it('registra a profundidade de cada bloco', () => {
+    const blocos = parsearValorMarkup(
+      '<secao><p>lead</p><secao><p>a</p></secao><p>b</p><secao><p>c</p><secao><p>d</p></secao></secao></secao>'
+    )!;
+    expect(blocos.map(b => b.nivel)).toEqual([1, 2, 1, 2, 3]);
+  });
+
+  it('o invólucro <secao> não desloca os itens para subnível na contagem', () => {
+    // Base = nível 1 (itens dentro do invólucro); o aninhado não consome número.
+    const valor =
+      '<secao><p>lead</p><secao><p>a</p></secao><p>b</p><secao><p>c</p></secao></secao>';
+    const blocos = parsearValorMarkup(valor)!;
+    expect(blocos.map(b => b.nivel)).toEqual([1, 2, 1, 2]);
+    expect(contarQuebrasNumeradas(valor)).toBe(1);
+  });
+
+  it('numerar="false" em um nível desliga a numeração dos descendentes', () => {
+    const blocos = parsearValorMarkup(
+      '<secao numerar="false"><secao><p>a</p></secao><p>b</p></secao>'
+    )!;
+    expect(blocos.every(b => !b.numerado)).toBe(true);
+  });
+
+  it('tolera erro de digitação em numerar (falsae/falso)', () => {
+    expect(parsearValorMarkup('<secao numerar="falsae"><p>x</p></secao>')![0].numerado).toBe(false);
+    expect(parsearValorMarkup('<secao numerar="falso"><p>x</p></secao>')![0].numerado).toBe(false);
+    expect(parsearValorMarkup('<secao numerar="true"><p>x</p></secao>')![0].numerado).toBe(true);
+  });
+
+  it('analisarNiveisDosBlocos devolve base e consumidores', () => {
+    const blocos = parsearValorMarkup(
+      '<secao><p>lead</p><secao><p>a</p></secao><secao><p>b</p></secao><secao><p>c</p><secao><p>c1</p></secao></secao></secao>'
+    )!;
+    expect(analisarNiveisDosBlocos(blocos)).toEqual({ nivelBase: 2, consumidores: 3 });
   });
 });

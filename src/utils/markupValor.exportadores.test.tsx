@@ -289,3 +289,75 @@ describe('valor com tags — interpolação de outra variável', () => {
     expect(documento.textContent).toContain('Fulano');
   });
 });
+
+describe('valor com tags — <secao> aninhada (subníveis)', () => {
+  const VALOR_NINHO =
+    '<secao><p>lead</p>' +
+    '<secao><p>a</p></secao>' +
+    '<secao><p>b</p></secao>' +
+    '<secao><p>c</p><secao><p>c1</p></secao></secao>' +
+    '</secao>';
+
+  it('numera os itens e dá subnúmero + recuo ao aninhado', () => {
+    const documento = montarDocumento(VALOR_NINHO);
+    const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
+
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.2.', '1.3.', '1.4.', '1.4.1.']);
+
+    // Só o subnível tem recuo; o invólucro <secao> não desloca os itens.
+    expect(quebras.slice(0, 3).map(q => q.getAttribute('data-word-indent-cm'))).toEqual([null, null, null]);
+    expect(quebras[3].getAttribute('data-word-indent-cm')).toBe('0.5');
+    expect(quebras[3].getAttribute('data-word-num-literal')).toBe('true');
+
+    const recuado = [...documento.querySelectorAll<HTMLElement>('span[style*="margin-left"]')];
+    expect(recuado.map(e => e.style.marginLeft)).toEqual(['0.5cm']);
+    expect(recuado[0].textContent).toContain('c1');
+  });
+
+  it('Word: aplica recuo ao bloco aninhado e mantém o rótulo literal', async () => {
+    const documento = montarDocumento(VALOR_NINHO);
+    const blob = await exportarParaWord(documento, 'ninho.docx', { ativarNumeracaoDocumento: true });
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+
+    const indentDe = (p: string) => {
+      const m = /<w:ind[^>]*w:left="(\d+)"/.exec(p);
+      return m ? Number(m[1]) : 0;
+    };
+
+    // Base: o primeiro bloco do valor (sem recuo). O parágrafo do item "c" usa
+    // numeração nativa, então o texto "1.4." não aparece nele — só no subnível.
+    const base = paragrafoComTexto(xml, 'lead');
+    const filho = paragrafoComTexto(xml, 'c1');
+
+    expect(indentDe(base)).toBe(0);
+    expect(indentDe(filho)).toBeGreaterThan(indentDe(base));
+    // Subnúmero não existe no numbering.xml: sai como texto, sem numPr.
+    expect(filho).not.toContain('<w:numPr');
+    expect(filho).toContain('1.4.1.');
+  });
+
+  it('PDF: divide o parágrafo e recua o bloco aninhado', async () => {
+    let docDefinition: { content?: Array<{ text?: unknown; margin?: number[] }> } | null = null;
+    (window as unknown as { pdfMake: unknown }).pdfMake = {
+      createPdf: (doc: typeof docDefinition) => {
+        docDefinition = doc;
+        return { download: () => Promise.resolve() };
+      },
+    };
+
+    const documento = montarDocumento(VALOR_NINHO);
+    await exportarParaPdf(documento, 'ninho.pdf');
+
+    const itens = docDefinition?.content || [];
+    const itemCom = (termo: string) =>
+      itens.find(i => JSON.stringify(i.text).includes(termo));
+
+    const pai = itemCom('1.4.');
+    const filho = itemCom('c1');
+
+    expect(pai, 'bloco do item pai não encontrado').toBeDefined();
+    expect(filho, 'bloco do subnível não encontrado').toBeDefined();
+    expect(filho!.margin![0]).toBeGreaterThan(pai!.margin![0]);
+  });
+});

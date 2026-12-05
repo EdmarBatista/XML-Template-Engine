@@ -564,34 +564,37 @@ function converterElementosBlocoDom(
           // achatava os níveis 2..6 no recuo do conteúdo da seção.
           const recuoFinal = calcularRecuoHierarquicoCm(levelPara);
 
-          const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean }[] = [];
+          const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean; indentCm: number }[] = [];
             let currentChunk: import('./domDocumentExtractor').SegmentoDom[] = [];
             // A quebra carrega o número da continuação (`data-word-num`, vindo do markup
             // ou das quebras de linha). Sem número — `<secao numerar="false">` ou `<br>` —
             // o trecho seguinte NÃO pode receber numeração nativa do Word.
             let numerarChunk = true;
+            let indentChunk = 0;
             normalizados.forEach(seg => {
               if (seg.isParagraphBreak) {
-                chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
+                chunks.push({ segmentos: currentChunk, numerar: numerarChunk, indentCm: indentChunk });
                 currentChunk = [];
                 // Rótulo literal (a), b), c)) não vem do numbering.xml: não numera nativamente.
                 numerarChunk = Boolean(seg.customNum) && !seg.rotuloLiteral;
+                indentChunk = seg.indentCm || 0;
               } else {
                 currentChunk.push(seg);
               }
             });
-            chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
+            chunks.push({ segmentos: currentChunk, numerar: numerarChunk, indentCm: indentChunk });
 
             chunks.forEach(chunkAtual => {
               const chunk = chunkAtual.segmentos;
               const hasText = chunk.some(s => s.texto.trim().length > 0);
               const applyNumbering = deveUsarNumeracao && chunkAtual.numerar && hasText;
+              const recuoChunk = recuoFinal + (chunkAtual.indentCm || 0);
 
               if (applyNumbering) {
                 resultado.push(
                   criarParagrafo(segmentosParaRuns(chunk, opcoes), opcoes, {
                     alinhamento: alinhamentoFinal,
-                    recuoEsquerdo: recuoFinal,
+                    recuoEsquerdo: recuoChunk,
                     numbering: {
                       reference: numbering!.reference,
                       level: nivelParaIlvl(levelPara, opcoes.nivelMaximoNumeracao),
@@ -604,7 +607,7 @@ function converterElementosBlocoDom(
                 resultado.push(
                   criarParagrafo(segmentosParaRuns(chunk, opcoes), opcoes, {
                     alinhamento: alinhamentoFinal,
-                    recuoEsquerdo: recuoFinal,
+                    recuoEsquerdo: recuoChunk,
                     espacoAntes: DOCUMENT_THEME.spacing.paragraph.beforePt,
                     espacoDepois: DOCUMENT_THEME.spacing.paragraph.afterPt,
                   })
@@ -641,21 +644,23 @@ function converterElementosBlocoDom(
       const segmentos = extrairSegmentosDeDom(el, {}, opcoes, deveUsarNumeracaoNativa);
       const normalizados = normalizarSegmentos(segmentos);
 
-      const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean }[] = [];
+      const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean; indentCm: number }[] = [];
       let currentChunk: import('./domDocumentExtractor').SegmentoDom[] = [];
       // Como no parágrafo com tabela: sem número na quebra (<secao numerar="false">,
       // <br>), o trecho seguinte não recebe numeração nativa do Word.
       let numerarChunk = true;
+      let indentChunk = 0;
       normalizados.forEach(seg => {
         if (seg.isParagraphBreak) {
-          chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
+          chunks.push({ segmentos: currentChunk, numerar: numerarChunk, indentCm: indentChunk });
           currentChunk = [];
           numerarChunk = Boolean(seg.customNum) && !seg.rotuloLiteral;
+          indentChunk = seg.indentCm || 0;
         } else {
           currentChunk.push(seg);
         }
       });
-      chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
+      chunks.push({ segmentos: currentChunk, numerar: numerarChunk, indentCm: indentChunk });
 
       // Mesma regra do parágrafo dentro de tabela: o recuo vem do nível efetivo
       // do parágrafo, nunca do recuo herdado da seção.
@@ -665,12 +670,13 @@ function converterElementosBlocoDom(
         const chunk = chunkAtual.segmentos;
         const hasText = chunk.some(s => s.texto.trim().length > 0);
         const applyNumbering = deveUsarNumeracaoNativa && chunkAtual.numerar && hasText;
+        const recuoChunk = recuoFinal + (chunkAtual.indentCm || 0);
 
         if (applyNumbering) {
           resultado.push(
             criarParagrafo(segmentosParaRuns(chunk, opcoes), opcoes, {
               alinhamento: alinhamentoFinal,
-              recuoEsquerdo: recuoFinal,
+              recuoEsquerdo: recuoChunk,
               numbering: {
                 reference: numbering!.reference,
                 level: nivelParaIlvl(levelPara, opcoes.nivelMaximoNumeracao),
@@ -683,7 +689,7 @@ function converterElementosBlocoDom(
           resultado.push(
             criarParagrafo(segmentosParaRuns(chunk, opcoes), opcoes, {
               alinhamento: alinhamentoFinal,
-              recuoEsquerdo: recuoFinal,
+              recuoEsquerdo: recuoChunk,
               espacoAntes: DOCUMENT_THEME.spacing.paragraph.beforePt,
               espacoDepois: DOCUMENT_THEME.spacing.paragraph.afterPt,
             })

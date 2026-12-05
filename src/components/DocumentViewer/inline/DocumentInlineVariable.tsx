@@ -7,7 +7,7 @@ import {
   formatarHora,
   normalizarValorCampo,
 } from '../../../utils/documentUtils';
-import { BlocoMarkup, RunMarkup, parsearValorMarkup, rotuloAlfabetico } from '../../../utils/markupValorVariavel';
+import { BlocoMarkup, RunMarkup, analisarNiveisDosBlocos, parsearValorMarkup, rotuloAlfabetico } from '../../../utils/markupValorVariavel';
 
 export interface DocumentInlineVariableProps {
   id: string;
@@ -426,41 +426,100 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
 
   const renderBlocosMarkup = (blocos: BlocoMarkup[]) => {
     const nums = extraNumbers || numeracaoInfo?.extraNumbers;
-    let extraIdx = 0;
+
+    // Nível-base: o mais raso entre as continuações numeradas. O <secao> que só
+    // embrulha o valor não desloca os itens para subnível.
+    const { nivelBase } = analisarNiveisDosBlocos(blocos);
+
     // Rótulo alfabético é local ao valor (a), b), c)…) e não consome a hierarquia.
-    let letraIdx = 0;
+    const letrasPorNivel: Record<number, number> = {};
+    // Último rótulo emitido em cada nível: é a base do subnúmero do nível seguinte.
+    const rotuloPorNivel: Record<number, string> = {};
+    const filhosPorNivel: Record<number, number> = {};
+
+    // Os números do documento são reservados de antemão para os blocos do nível-base,
+    // na ordem do texto. Sem isso, um subitem que aparece antes do primeiro item do
+    // nível-base consumiria o número que pertencia a ele.
+    const rotulosBase: Record<number, string> = {};
+    let baseIdx = 0;
+    blocos.forEach((b, i) => {
+      if (i === 0 || !b.numerado || b.tipo !== 'numero' || b.nivel !== nivelBase) return;
+      if (nums && baseIdx < nums.length) {
+        rotulosBase[i] = nums[baseIdx];
+        baseIdx++;
+      }
+    });
 
     return blocos.map((bloco, idx) => {
       if (idx === 0) {
         return <React.Fragment key={`${id}_mk_0`}>{renderRuns(bloco.runs, `${id}_mk_r0`)}</React.Fragment>;
       }
 
+      const nivel = Math.max(1, bloco.nivel || 1);
+      // Mesma régua do recuo hierárquico do documento (0,5 cm por nível adicional).
+      const recuoCm = Math.max(0, nivel - nivelBase) * 0.5;
+
       // Só blocos numerados recebem rótulo: `<secao numerar="false">` e `<br>` saem sem.
       let rotulo = '';
       let literal = false;
       if (bloco.numerado) {
         if (bloco.tipo === 'alpha') {
-          rotulo = rotuloAlfabetico(letraIdx++);
+          letrasPorNivel[nivel] = (letrasPorNivel[nivel] || 0) + 1;
+          rotulo = rotuloAlfabetico(letrasPorNivel[nivel] - 1);
           literal = true;
-        } else if (nums && extraIdx < nums.length) {
-          rotulo = nums[extraIdx];
-          extraIdx++;
+        } else if (nivel === nivelBase) {
+          rotulo = rotulosBase[idx] || '';
+          rotuloPorNivel[nivel] = rotulo;
+        } else {
+          // Nível interno: subnúmero do último rótulo do nível acima (7.10.3.1.).
+          const pai = rotuloPorNivel[nivel - 1] || rotuloPorNivel[nivelBase];
+          if (pai) {
+            filhosPorNivel[nivel] = (filhosPorNivel[nivel] || 0) + 1;
+            rotulo = `${pai.replace(/\.$/, '')}.${filhosPorNivel[nivel]}.`;
+            literal = true; // subnúmero não existe no numbering.xml: vai como texto
+          }
+          rotuloPorNivel[nivel] = rotulo;
+          // Um novo rótulo neste nível reinicia a contagem dos níveis internos.
+          Object.keys(filhosPorNivel)
+            .map(Number)
+            .filter(n => n > nivel)
+            .forEach(n => delete filhosPorNivel[n]);
         }
+      }
+
+      const numEl = rotulo ? (
+        <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">
+          {rotulo}
+        </span>
+      ) : null;
+
+      const atributosQuebra = {
+        'data-word-num': rotulo,
+        ...(literal ? { 'data-word-num-literal': 'true' } : {}),
+        ...(recuoCm > 0 ? { 'data-word-indent-cm': String(recuoCm) } : {}),
+      };
+
+      // Nível 1 mantém o fluxo atual (quebra + número inline). Níveis internos ganham
+      // uma linha própria com recuo, senão o recuo não teria efeito no texto corrido.
+      if (recuoCm > 0) {
+        return (
+          <React.Fragment key={`${id}_mk_${idx}`}>
+            <span data-word-type="soft-paragraph-break" {...atributosQuebra}>
+              <br />
+            </span>
+            <span style={{ display: 'block', marginLeft: `${recuoCm}cm` }}>
+              {numEl}
+              {renderRuns(bloco.runs, `${id}_mk_r${idx}`)}
+            </span>
+          </React.Fragment>
+        );
       }
 
       return (
         <React.Fragment key={`${id}_mk_${idx}`}>
-          <span
-            data-word-type="soft-paragraph-break"
-            data-word-num={rotulo}
-            {...(literal ? { 'data-word-num-literal': 'true' } : {})}
-          >
+          <span data-word-type="soft-paragraph-break" {...atributosQuebra}>
             <br />
-            {rotulo && (
-              <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">
-                {rotulo}
-              </span>
-            )}
+            {numEl}
           </span>
           {renderRuns(bloco.runs, `${id}_mk_r${idx}`)}
         </React.Fragment>

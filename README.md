@@ -18,7 +18,7 @@ Um mesmo template pode, por exemplo:
 * criar listas com marcadores ou numeração;
 * criar tabelas preenchíveis com múltiplas linhas;
 * gerar numeração hierárquica automática de seções;
-* utilizar formatação de texto, como **negrito, itálico, sublinhado, tachado, marca-texto, cores e links**;
+* utilizar formatação de texto, como **negrito, itálico, sublinhado, tachado, marca-texto e cores** — e links na tela (os exportadores DOCX/PDF não geram hiperlink);
 * atualizar a visualização do documento em tempo real conforme os dados são preenchidos;
 * importar documentos Word existentes e transformá-los em templates XML;
 * exportar o documento preenchido para **Microsoft Word (.docx)** e **PDF**.
@@ -246,7 +246,7 @@ Isso torna a ferramenta especialmente útil para processos em que existe uma gra
   - **Variáveis Interativas**: Destaque e sincronização bidirecional entre o campo do formulário e o texto no documento.
   - **Edição Inline**: Alterne para o modo de edição direta no corpo do documento.
   - **Editor XML Integrado**: Editor CodeMirror 6 com syntax highlighting, autocompletar inteligente (sugere tags, atributos e variáveis), **linter de sintaxe em tempo real (bloqueia e alerta visualmente sobre tags inválidas)** e numeração de linhas.
-  - **Inspetor de Variáveis e Modelo**: Painel para visualização da árvore AST, lista de variáveis detectadas e alertas de validação de escopo.
+  - **Inspetor de Variáveis e Modelo**: Painel com abas **Variáveis**, **Tabela Resumo**, **JSON (Dados)**, **XML (Modelo)** e **JSON Modelo Completo**, com árvore AST, lista de variáveis e alertas de validação de escopo. As abas XML e JSON têm **edição lado a lado** com o documento renderizado.
 - 🌐 **Consultas e Máscaras Automáticas**:
   - Máscaras para **telefone** (fixo e celular), monetária (`moeda`), CPF, CNPJ e CEP, com validação rigorosa integrada.
   - Consulta automática de CEP via **ViaCEP** e CNPJ via **OpenCNPJ** (`api.opencnpj.org`).
@@ -407,6 +407,7 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 | `<secao>` | Abre um subitem numerado do parágrafo, com a mesma numeração hierárquica das quebras de linha. |
 | `<secao tipo="alpha">` | Abre um subitem com rótulo local **a), b), c)…** (não consome a numeração do documento). |
 | `<secao numerar="false">` | Abre um subitem **sem** número (não consome a contagem da hierarquia). |
+| `<secao>` dentro de `<secao>` | Abre um **subnível**: o item recebe subnúmero (ex.: `7.10.3.1.`) e recuo de 0,5 cm por nível. |
 | `<p>` | Delimita o texto do bloco dentro da `<secao>`. |
 | `<b>` / `<strong>`, `<i>` / `<em>`, `<u>` | Negrito, itálico e sublinhado no trecho. |
 | `<s>` / `<del>` | Texto riscado. |
@@ -417,6 +418,8 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 | `{{outra_variavel}}` | Interpola outro campo, inclusive com filtro (`{{valor \| moeda}}`). Vale até 3 níveis de encadeamento. |
 
 A quebra de linha comum continua funcionando como antes (cada linha vira um subitem numerado). Qualquer outra tag — ou um `<` solto, como em `prazo < 10 dias` — permanece texto literal.
+
+`numerar` aceita `false`, `falso` e variações digitadas à mão (ex.: `falsae`). O `<secao>` que apenas embrulha o valor inteiro não desloca os itens para subnível: a numeração começa no nível mais raso dos itens.
 
 No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por padrão) que insere esses trechos no cursor/seleção.
 
@@ -641,6 +644,7 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 | `cep` | `01001000` | `01001-000` |
 | `telefone` | `11987654321` | `(11) 98765-4321` |
 | `romano` | `14` | `XIV` |
+| `email` | `fulano@exemplo.gov.br` | mantém o valor (filtro de identificação do campo) |
 
 Exemplo de uso de horário (mesmo padrão do `dataPorExtenso`):
 
@@ -747,9 +751,11 @@ A aplicação conta com atalhos de teclado para agilizar o fluxo de preenchiment
 │   │   │   └── fields/                 # Inputs especializados (Number, Date, Text, Choice, Select, Table, TextArea)
 │   │   │       ├── ChoiceFieldInput.tsx
 │   │   │       ├── DateFieldInput.tsx
+│   │   │       ├── HoraFieldInput.tsx
 │   │   │       ├── NumberFieldInput.tsx
 │   │   │       ├── SelectFieldInput.tsx
 │   │   │       ├── TableFieldInput.tsx
+│   │   │       ├── TagsValorToolbar.tsx   # Barra de inserção de tags no valor
 │   │   │       ├── TextAreaFieldInput.tsx
 │   │   │       └── TextFieldInput.tsx
 │   │   ├── SidebarToolbar.tsx      # Barra de ferramentas e ações rápidas
@@ -788,6 +794,7 @@ A aplicação conta com atalhos de teclado para agilizar o fluxo de preenchiment
 │   │   ├── filePackageService.ts   # Empacotador/desempacotador ZIP, leitura e download de arquivos
 │   │   └── storageService.ts       # Gerenciamento unificado de LocalStorage (preferências e dados)
 │   ├── utils/                      # Motores de conversão e utilitários
+│   │   ├── alinhamento.ts          # Normalização de alinhamento (tela, Word e PDF)
 │   │   ├── documentUtils.ts        # Barrel de formatacao/mascaras/validacao/listas/caminhos
 │   │   ├── formatacao.ts           # Moeda, datas, horários, números por extenso, romano
 │   │   ├── mascaras.ts             # Máscaras de CPF/CNPJ/CEP/moeda e filtros de documento
@@ -800,6 +807,7 @@ A aplicação conta com atalhos de teclado para agilizar o fluxo de preenchiment
 │   │   ├── domDocumentExtractor.ts # Extrator semântico DOM para Word e PDF
 │   │   ├── expressionEvaluator.ts  # Avaliador de expressões lógicas (<if expr="...">)
 │   │   ├── erros.ts                # Extração segura da mensagem de erro (unknown -> texto)
+│   │   ├── markupValorVariavel.ts  # Markup do valor: <secao>, formatação e {{outra_variavel}}
 │   │   ├── pdfExporter.ts          # Exportador nativo para PDF (via DOM)
 │   │   ├── wordExporter.ts         # Exportador para Microsoft Word (via DOM) (.docx)
 │   │   ├── wordDom.ts              # Contrato dos atributos data-word-* entre renderizador e exportadores
@@ -820,6 +828,9 @@ A aplicação conta com atalhos de teclado para agilizar o fluxo de preenchiment
 ├── zip_standalone.js               # Empacota o build em app_standalone.html e .zip
 ├── teste/                          # Bancada de aceitação ponta a ponta e baselines de comparação
 ├── .github/workflows/              # CI: deploy no GitHub Pages e aceitação manual
+├── INSTRUCOES_IA_XML_TEMPLATE_ENGINE.md  # Brief operacional (histórico) para agentes
+├── pandoc_strategies.md            # Análise que orientou o conversor DOCX nativo
+├── metadata.json                   # Metadados do projeto
 └── AGENTS.md                       # Regras e diretrizes do projeto para agentes de IA
 ```
 
@@ -919,8 +930,8 @@ O `npm run build` encadeia `tsc -b`, o build do Vite (`vite-plugin-singlefile`) 
 
 | Arquivo | Tamanho aprox. | Uso |
 |---|---|---|
-| `app_standalone.html` | ~1,1 MB | abrir direto no navegador |
-| `app_standalone.zip` | ~317 KB | mesma página, compactada para envio |
+| `app_standalone.html` | ~1,2 MB | abrir direto no navegador |
+| `app_standalone.zip` | ~332 KB | mesma página, compactada para envio |
 
 Ambos são artefatos de build e não são versionados (constam no `.gitignore`).
 
@@ -939,6 +950,8 @@ No `vite.config.ts` elas são marcadas como externas (`external: ['docx', 'jszip
 Consequência prática: **exportar Word/PDF e importar `.docx`/`.zip` exigem internet**. Sem rede, a aplicação abre, edita e visualiza normalmente; apenas essas operações falham. As consultas de CEP/CNPJ (ViaCEP, OpenCNPJ) e as fontes do Google também são online por natureza.
 
 Para uso 100% offline, é preciso remover as tags `<script>` do CDN no `index.html` e o `externalGlobals` do `vite.config.ts`, aceitando o aumento do arquivo final.
+
+**Entrega contínua:** todo push em `main` dispara o workflow `.github/workflows/deploy.yml`, que roda type-check, testes e build, gera o app de página única e publica `dist/` no GitHub Pages. O `app_standalone.zip` **não** é publicado como artefato do CI — ele existe apenas na pasta local, gerado por `npm run build`.
 
 ---
 

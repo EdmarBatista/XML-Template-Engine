@@ -58,6 +58,12 @@ export interface BlocoMarkup {
    * `alpha` usa rótulo local a), b), c)… dentro do próprio valor.
    */
   tipo: TipoRotulo;
+  /**
+   * Profundidade do bloco dentro do valor: 1 = filho direto do texto; cada
+   * `<secao>` aninhada acrescenta um nível. Níveis > 1 recebem subnúmero
+   * (7.10.3.1.) e recuo de 0,5 cm por nível.
+   */
+  nivel: number;
   runs: RunMarkup[];
 }
 
@@ -91,10 +97,17 @@ function lerAtributo(atributos: string, nome: string): string | null {
   return (m[1] ?? m[2] ?? m[3] ?? '').trim();
 }
 
-/** Lê `numerar="false"`. */
+/**
+ * Lê `numerar="false"`.
+ *
+ * Tolera variações digitadas à mão ("falso", "false", erro de digitação como "falsae"):
+ * o atributo é texto livre no valor do campo, não passa por validação de XML.
+ */
 function numerarDesativado(atributos: string): boolean {
-  const valor = (lerAtributo(atributos, 'numerar') ?? '').toLowerCase();
-  return valor === 'false' || valor === '0' || valor === 'nao' || valor === 'não';
+  const valor = (lerAtributo(atributos, 'numerar') ?? '').trim().toLowerCase();
+  if (!valor) return false;
+  if (valor === '0' || valor === 'nao' || valor === 'não' || valor === 'no') return true;
+  return valor.startsWith('fals');
 }
 
 /** Lê `tipo="alpha"` (aceita também "letras" e "alfabetico"). */
@@ -141,6 +154,11 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
   let atual: BlocoMarkup | null = null;
   let numeradoAtual = true;
   let tipoAtual: TipoRotulo = 'numero';
+  /**
+   * Pilha das <secao> abertas. `numerar="false"` desliga a numeração do próprio
+   * bloco e de tudo que estiver aninhado nele; o tamanho da pilha é o nível.
+   */
+  const pilhaSecoes: boolean[] = [];
 
   const estiloAtual = (): RunMarkup => ({
     texto: '',
@@ -154,8 +172,18 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
     ...(cores.length && cores[cores.length - 1] ? { cor: cores[cores.length - 1] } : {}),
   });
 
+  const nivelAtual = () => Math.max(1, pilhaSecoes.length);
+  const numeracaoHerdada = () => pilhaSecoes.every(Boolean);
+
   const iniciarBloco = (): BlocoMarkup => {
-    if (!atual) atual = { numerado: numeradoAtual, tipo: tipoAtual, runs: [] };
+    if (!atual) {
+      atual = {
+        numerado: numeradoAtual && numeracaoHerdada(),
+        tipo: tipoAtual,
+        nivel: nivelAtual(),
+        runs: [],
+      };
+    }
     return atual;
   };
 
@@ -262,10 +290,12 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
     // secao
     if (fechamento === '/') {
       fecharBloco();
+      pilhaSecoes.pop();
       numeradoAtual = true;
       tipoAtual = 'numero';
     } else {
       fecharBloco();
+      pilhaSecoes.push(!numerarDesativado(atributos));
       numeradoAtual = !numerarDesativado(atributos);
       tipoAtual = tipoDoBloco(atributos);
     }
@@ -290,7 +320,10 @@ export function contarQuebrasNumeradas(valor: unknown): number {
 
   const blocos = parsearValorMarkup(valor);
   if (blocos) {
-    return blocos.slice(1).filter(b => b.numerado && b.tipo === 'numero').length;
+    // Só o nível mais raso entre as continuações consome a numeração do documento;
+    // os níveis internos recebem subnúmero (7.10.3.1.) derivado do rótulo do pai.
+    // O invólucro <secao> que embrulha o valor inteiro não conta como nível.
+    return contarConsumidoresDeNumero(blocos);
   }
 
   const linhas = valor.split(/\r?\n/);
@@ -299,6 +332,33 @@ export function contarQuebrasNumeradas(valor: unknown): number {
     if (linhas[i].trim().length > 0) total++;
   }
   return total;
+}
+
+/**
+ * Quantos blocos consomem número da hierarquia do documento e qual o nível-base.
+ *
+ * O nível-base é o mais raso entre as continuações numeradas: o `<secao>` que apenas
+ * embrulha o valor não desloca os itens para subnível. O renderizador usa o mesmo
+ * cálculo para decidir entre número do documento e subnúmero.
+ */
+export function analisarNiveisDosBlocos(blocos: BlocoMarkup[]): {
+  nivelBase: number;
+  consumidores: number;
+} {
+  const continuacoes = blocos
+    .slice(1)
+    .filter(b => b.numerado && b.tipo === 'numero');
+  if (continuacoes.length === 0) return { nivelBase: 1, consumidores: 0 };
+  const nivelBase = Math.min(...continuacoes.map(b => b.nivel));
+  return {
+    nivelBase,
+    consumidores: continuacoes.filter(b => b.nivel === nivelBase).length,
+  };
+}
+
+/** Contagem usada internamente por `contarQuebrasNumeradas`. */
+function contarConsumidoresDeNumero(blocos: BlocoMarkup[]): number {
+  return analisarNiveisDosBlocos(blocos).consumidores;
 }
 
 /** O valor contém as tags reconhecidas? Usado para decidir entre markup e texto puro. */
