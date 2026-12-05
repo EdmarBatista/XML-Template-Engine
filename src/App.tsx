@@ -52,6 +52,7 @@ import { construirEstadoInicial, parseXmlDocument, criarModeloIntermediario } fr
 import { converterDocxParaModeloXml } from './docx/converter';
 import { TEMPLATE_NOVO_DOCUMENTO } from './utils/xmlEditorCompletions';
 import { motivoDoErro } from './utils/erros';
+import type { DadosDocumento } from './types';
 export default function App() {
   // Notificações visuais
   const { toastMessage, toastTipo, showToast } = useToast();
@@ -239,11 +240,57 @@ export default function App() {
   const [backupOriginalXml, setBackupOriginalXml] = React.useState('');
   /** XML do editor lado a lado como estava no último salvamento: base do indicador "nada para salvar". */
   const [sideBySideXmlSalvo, setSideBySideXmlSalvo] = React.useState('');
+  /**
+   * O que o editor lado a lado edita. O XML do modelo veio primeiro; o JSON de dados
+   * usa o mesmo painel e a mesma pré-visualização ao vivo, mas persiste nos `dados`
+   * em vez de regravar o XML.
+   */
+  const [modoLadoALado, setModoLadoALado] = React.useState<'xml' | 'json-dados'>('xml');
+  const [sideBySideJsonCode, setSideBySideJsonCode] = React.useState('');
+  const [sideBySideJsonSalvo, setSideBySideJsonSalvo] = React.useState('');
   const [xmlEditorWidth, setXmlEditorWidth] = React.useState(420);
   const [isResizingXml, setIsResizingXml] = React.useState(false);
 
   /** Há alteração não salva no editor lado a lado? Controla o destaque do botão Salvar. */
-  const ladoALadoSujo = sideBySideXmlCode !== sideBySideXmlSalvo;
+  const ladoALadoSujo =
+    modoLadoALado === 'xml'
+      ? sideBySideXmlCode !== sideBySideXmlSalvo
+      : sideBySideJsonCode !== sideBySideJsonSalvo;
+
+  /** JSON de dados do editor lado a lado → dados usados na pré-visualização. */
+  const dadosDoEditorJson = React.useMemo<DadosDocumento | null>(() => {
+    if (!isSideBySideEditing || modoLadoALado !== 'json-dados') return null;
+    try {
+      const parsed = JSON.parse(sideBySideJsonCode);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      // Aceita tanto o payload puro quanto o arquivo exportado ({ xml, dados }).
+      const alvo = (parsed as { dados?: unknown }).dados;
+      const dadosJson = alvo && typeof alvo === 'object' && !Array.isArray(alvo) ? alvo : parsed;
+      return dadosJson as DadosDocumento;
+    } catch {
+      return null;
+    }
+  }, [isSideBySideEditing, modoLadoALado, sideBySideJsonCode]);
+
+  /** Aplica o JSON do editor lateral aos dados do formulário (persistidos pelo efeito de dados). */
+  const aplicarJsonLadoALado = React.useCallback((): boolean => {
+    try {
+      const parsed = JSON.parse(sideBySideJsonCode);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        showToast('O JSON deve ser um objeto válido.');
+        return false;
+      }
+      const alvo = (parsed as { dados?: unknown }).dados;
+      const novos = (alvo && typeof alvo === 'object' && !Array.isArray(alvo) ? alvo : parsed) as DadosDocumento;
+      setDados(prev => ({ ...prev, ...novos }));
+      setSideBySideJsonSalvo(sideBySideJsonCode);
+      showToast('JSON de dados salvo! A edição lado a lado continua aberta.');
+      return true;
+    } catch (err) {
+      showToast('Erro de sintaxe no JSON: ' + motivoDoErro(err));
+      return false;
+    }
+  }, [sideBySideJsonCode, setDados, showToast]);
 
   const startResizingXml = React.useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -441,7 +488,12 @@ export default function App() {
                   <div className="flex items-center justify-between px-4 py-3 bg-slate-950 border-b border-slate-800 text-xs text-purple-300">
                     <div className="flex items-center gap-2 truncate">
                       <FileCode className="w-4 h-4 text-purple-400 shrink-0" />
-                      <span className="font-mono font-semibold truncate" title={xmlName}>{xmlName}</span>
+                      <span
+                        className="font-mono font-semibold truncate"
+                        title={modoLadoALado === 'xml' ? xmlName : `${xmlName.replace(/\.xml$/i, '')}_dados.json`}
+                      >
+                        {modoLadoALado === 'xml' ? xmlName : `${xmlName.replace(/\.xml$/i, '')}_dados.json`}
+                      </span>
                       <span className="text-[10px] bg-purple-950 text-purple-300 px-1.5 py-0.5 rounded border border-purple-800/60 uppercase">Lado a Lado</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -449,9 +501,13 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           if (!ladoALadoSujo) return;
-                          aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName);
-                          setSideBySideXmlSalvo(sideBySideXmlCode);
-                          showToast('XML salvo! A edição lado a lado continua aberta.');
+                          if (modoLadoALado === 'xml') {
+                            aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName);
+                            setSideBySideXmlSalvo(sideBySideXmlCode);
+                            showToast('XML salvo! A edição lado a lado continua aberta.');
+                          } else {
+                            aplicarJsonLadoALado();
+                          }
                         }}
                         className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium shadow-xs transition ${
                           ladoALadoSujo
@@ -470,11 +526,15 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (backupOriginalXml) {
+                          if (modoLadoALado === 'xml' && backupOriginalXml) {
                             aplicarNovoXmlEJson(backupOriginalXml, dados, xmlName);
                           }
                           setIsSideBySideEditing(false);
-                          showToast('Edição descartada, conteúdo anterior mantido.');
+                          showToast(
+                            modoLadoALado === 'xml'
+                              ? 'Edição descartada, conteúdo anterior mantido.'
+                              : 'Edição de JSON descartada.'
+                          );
                         }}
                         className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition"
                         title="Fechar sem salvar (Descartar alterações)"
@@ -486,13 +546,23 @@ export default function App() {
 
                   {/* Editor CodeMirror */}
                   <div className="flex-1 min-h-0 bg-slate-950 flex flex-col">
-                    <CodeMirrorEditor
-                      value={sideBySideXmlCode}
-                      onChange={(code) => setSideBySideXmlCode(code)}
-                      language="xml"
-                      readOnly={false}
-                      placeholder="Edite o XML aqui..."
-                    />
+                    {modoLadoALado === 'xml' ? (
+                      <CodeMirrorEditor
+                        value={sideBySideXmlCode}
+                        onChange={(code) => setSideBySideXmlCode(code)}
+                        language="xml"
+                        readOnly={false}
+                        placeholder="Edite o XML aqui..."
+                      />
+                    ) : (
+                      <CodeMirrorEditor
+                        value={sideBySideJsonCode}
+                        onChange={(code) => setSideBySideJsonCode(code)}
+                        language="json"
+                        readOnly={false}
+                        placeholder='{\n  "campo": "valor"\n}'
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -639,7 +709,7 @@ export default function App() {
             {/* Visualizador do Documento em Tempo Real */}
               <DocumentViewer
                 conteudo={previewModelo.conteudo}
-                dados={dados}
+                dados={dadosDoEditorJson ?? dados}
                 estrutura={previewModelo.formulario}
                 ultimoCampoAlterado={ultimoCampoAlterado}
                 versaoCampoAlterado={versaoCampoAlterado}
@@ -707,8 +777,16 @@ export default function App() {
               setBackupOriginalXml(rawXml);
               setSideBySideXmlCode(xmlContent);
               setSideBySideXmlSalvo(xmlContent);
+              setModoLadoALado('xml');
               setIsSideBySideEditing(true);
               showToast('Modo de Edição lado a lado ativado.');
+            }}
+            onStartSideBySideJson={(jsonContent) => {
+              setSideBySideJsonCode(jsonContent);
+              setSideBySideJsonSalvo(jsonContent);
+              setModoLadoALado('json-dados');
+              setIsSideBySideEditing(true);
+              showToast('Edição lado a lado do JSON de dados ativada.');
             }}
             activeTab={activeModelModalTab}
             onTabChange={aba => setActiveModelModalTab(aba)}

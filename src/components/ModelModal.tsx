@@ -42,6 +42,8 @@ export interface ModelModalProps {
   onApplyXml?: (novoXml: string, novoNome?: string) => void;
   onApplyAll?: (novoXml: string, novosDados: DadosDocumento, novoNome?: string, novasPartes?: XmlPart[]) => void;
   onStartSideBySide?: (xmlContent: string) => void;
+  /** Mesma edição lado a lado, aplicada ao JSON de dados em vez do XML do modelo. */
+  onStartSideBySideJson?: (jsonContent: string) => void;
   /** Aba ativa controlada pelo App (dono da preferência); sem ela o modal usa estado local. */
   activeTab?: string;
   /** Notifica a troca de aba para o App persistir a preferência. */
@@ -62,6 +64,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
   onApplyXml,
   onApplyAll,
   onStartSideBySide,
+  onStartSideBySideJson,
   activeTab,
   onTabChange,
 }) => {
@@ -698,18 +701,35 @@ export const ModelModal: React.FC<ModelModalProps> = ({
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEditingJson(true);
-                          setJsonCode(JSON.stringify(payloadDados, null, 2));
-                        }}
-                        className="flex items-center gap-1 text-xs font-semibold px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded shadow-xs transition"
-                        title="Editar os dados JSON"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                        <span>Editar</span>
-                      </button>
+                      <>
+                        {onStartSideBySideJson && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onStartSideBySideJson(JSON.stringify(payloadDados, null, 2));
+                              onClose();
+                            }}
+                            className="flex items-center gap-1 text-xs px-2.5 py-1 bg-emerald-600/20 text-emerald-300 border border-emerald-500/50 rounded hover:bg-emerald-600/30 transition"
+                            title="Editar o JSON ao lado com visualização em tempo real na tela principal"
+                          >
+                            <Columns className="w-3.5 h-3.5 text-emerald-400" />
+                            <span className="text-xs">Edição lado a lado</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingJson(true);
+                            setJsonCode(JSON.stringify(payloadDados, null, 2));
+                          }}
+                          className="flex items-center gap-1 text-xs font-semibold px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded shadow-xs transition"
+                          title="Editar os dados JSON"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>

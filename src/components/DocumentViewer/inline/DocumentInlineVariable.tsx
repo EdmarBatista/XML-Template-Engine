@@ -7,6 +7,7 @@ import {
   formatarHora,
   normalizarValorCampo,
 } from '../../../utils/documentUtils';
+import { BlocoMarkup, RunMarkup, parsearValorMarkup } from '../../../utils/markupValorVariavel';
 
 export interface DocumentInlineVariableProps {
   id: string;
@@ -229,10 +230,14 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
               } catch {}
             }}
             onChange={e => {
+              // O input nativo de horário emite `change` a cada segmento (hora e depois
+              // minuto). Fechar o editor aqui descartava o resto da digitação — e como
+              // `valorTempRef` só é atualizado no render, o `salvar` do blur gravava o
+              // valor antigo: a edição inline das horas simplesmente não pegava.
+              // Solução: manter o editor aberto e gravar só no blur/Enter.
               const novoVal = e.target.value;
+              valorTempRef.current = novoVal;
               setValorTemp(novoVal);
-              onUpdateField(id, novoVal, 'inline');
-              setEditando(false);
             }}
             onBlur={salvar}
             onKeyDown={e => {
@@ -394,6 +399,51 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
 
   const temQuebra = typeof valorExibido === 'string' && valorExibido.includes('\n');
 
+  // Tags no valor preenchido (<secao>, <b>, <i>, <u>, ...) viram blocos/runs formatados.
+  // Filtros (hora, data, moeda) formatam o valor bruto, então nunca são markup.
+  const blocosMarkup = !filtro ? parsearValorMarkup(valorBruto) : null;
+
+  const renderRuns = (runs: RunMarkup[], chave: string) =>
+    runs.map((run, i) => {
+      let conteudo: React.ReactNode = run.texto;
+      if (run.sublinhado) conteudo = <u>{conteudo}</u>;
+      if (run.italico) conteudo = <em>{conteudo}</em>;
+      if (run.negrito) conteudo = <strong>{conteudo}</strong>;
+      return <React.Fragment key={`${chave}_${i}`}>{conteudo}</React.Fragment>;
+    });
+
+  const renderBlocosMarkup = (blocos: BlocoMarkup[]) => {
+    const nums = extraNumbers || numeracaoInfo?.extraNumbers;
+    let extraIdx = 0;
+
+    return blocos.map((bloco, idx) => {
+      if (idx === 0) {
+        return <React.Fragment key={`${id}_mk_0`}>{renderRuns(bloco.runs, `${id}_mk_r0`)}</React.Fragment>;
+      }
+
+      // Só blocos numerados consomem número: `<secao numerar="false">` e `<br>` saem sem.
+      let num: string | null = null;
+      if (bloco.numerado && nums && extraIdx < nums.length) {
+        num = nums[extraIdx];
+        extraIdx++;
+      }
+
+      return (
+        <React.Fragment key={`${id}_mk_${idx}`}>
+          <span data-word-type="soft-paragraph-break" data-word-num={num || ''}>
+            <br />
+            {num && (
+              <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">
+                {num}
+              </span>
+            )}
+          </span>
+          {renderRuns(bloco.runs, `${id}_mk_r${idx}`)}
+        </React.Fragment>
+      );
+    });
+  };
+
   return (
     <span
       data-vars={id}
@@ -414,7 +464,9 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
           : 'text-amber-700 dark:text-amber-300 bg-amber-100/90 dark:bg-amber-950/50 font-mono text-xs border-amber-300 dark:border-amber-700/60 hover:bg-amber-200 dark:hover:bg-amber-900/60'
       }`}
     >
-      {hasValue ? (
+      {blocosMarkup ? (
+        renderBlocosMarkup(blocosMarkup)
+      ) : hasValue ? (
         temQuebra ? (
           (() => {
             const lines = String(valorExibido).split(/\r?\n/);

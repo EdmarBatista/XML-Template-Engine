@@ -156,7 +156,8 @@ O usuário pode editar diretamente o código do modelo utilizando um editor com:
 * sugestões de variáveis;
 * validação da estrutura XML;
 * identificação visual de tags inválidas;
-* visualização imediata do resultado.
+* visualização imediata do resultado;
+* edição lado a lado (o código à esquerda e o documento renderizado à direita), tanto para o **XML do modelo** quanto para o **JSON de dados**.
 
 Dessa forma, o XML funciona como uma espécie de **linguagem de marcação própria para construção de documentos**, enquanto o sistema interpreta essa estrutura e a transforma em um documento visual.
 
@@ -396,6 +397,31 @@ O documento suporta interpolação de variáveis, aplicação de filtros via sin
 | | `<cabecalho>` | — | Linha de cabeçalho da tabela com repetição em quebra de página. |
 | | `<linha>` | — | Linha regular de dados da tabela. |
 | | `<celula>` | — | Célula individual da tabela. Suporta tags inline e variáveis. |
+
+#### Tags dentro do valor de uma variável (*input* e *textarea*)
+
+O valor preenchido também aceita um subconjunto de tags. Elas são interpretadas na tela e nos dois exportadores (DOCX e PDF) — não aparecem como texto:
+
+| Tag no valor | Efeito |
+|---|---|
+| `<secao>` | Abre um subitem numerado do parágrafo, com a mesma numeração hierárquica das quebras de linha. |
+| `<secao numerar="false">` | Abre um subitem **sem** número (não consome a contagem da hierarquia). |
+| `<p>` | Delimita o texto do bloco dentro da `<secao>`. |
+| `<b>` / `<strong>`, `<i>` / `<em>`, `<u>` | Negrito, itálico e sublinhado no trecho. |
+| `<br>` | Quebra de linha sem numeração. |
+
+A quebra de linha comum continua funcionando como antes (cada linha vira um subitem numerado). Qualquer outra tag — ou um `<` solto, como em `prazo < 10 dias` — permanece texto literal.
+
+```xml
+<number id="criterio" label="Critério" tipo="number" />
+<textarea id="periodo_faturamento" label="Períodos ou eventos de faturamento" rows="4" />
+```
+
+```text
+<secao><p>entrega e aceite do levantamento cadastral;</p></secao>
+<secao><p>entrega e aceite da versão <b>preliminar</b> do projeto;</p></secao>
+<secao numerar="false"><p>Observação: itens <i>não</i> sujeitos a faturamento.</p></secao>
+```
 
 ---
 
@@ -654,7 +680,7 @@ A aplicação conta com atalhos de teclado para agilizar o fluxo de preenchiment
 ### Na Edição Direta no Documento (*Inline Editing*)
 | Atalho | Ação |
 |---|---|
-| <kbd>Enter</kbd> | Salvar e confirmar valor (em campos simples, data ou numéricos) |
+| <kbd>Enter</kbd> | Salvar e confirmar valor (em campos simples, data, horário ou numéricos). No horário, hora e minutos são editados no mesmo campo e gravados ao sair dele ou ao pressionar <kbd>Enter</kbd>. |
 | <kbd>Ctrl</kbd> + <kbd>Enter</kbd> / <kbd>Cmd</kbd> + <kbd>Enter</kbd> | Salvar e confirmar valor em áreas de texto multilinhas (*textarea*) |
 | <kbd>Esc</kbd> | Cancelar edição rápida e restaurar o valor anterior |
 

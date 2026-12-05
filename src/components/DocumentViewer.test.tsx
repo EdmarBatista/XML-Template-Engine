@@ -407,6 +407,51 @@ describe('DocumentViewer — edição inline de horário', () => {
     expect(input).not.toBeNull();
     expect(input?.value).toBe('08:00');
   });
+
+  it('mantém o editor aberto e grava hora e minutos no blur', () => {
+    // Regressão: o `onChange` fechava o editor e gravava direto. Como o input nativo
+    // emite mudança por segmento, o minuto digitado depois era perdido — e o blur
+    // salvava o valor antigo, porque o ref só é atualizado no render.
+    const onUpdateField = vi.fn();
+    const estruturaHora: FormStructure = {
+      grupos: [],
+      campos: {
+        hora_inicio: { id: 'hora_inicio', label: 'Início', tipo: 'hora', tipoInput: 'hora' },
+      },
+    };
+
+    const { container } = montar({
+      conteudo: {
+        tipo: 'conteudo',
+        filhos: [
+          { tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Das {{hora_inicio}}h às 16:00h' }] },
+        ],
+      },
+      dados: { nome: 'Fulano', hora_inicio: '08:00' },
+      estrutura: estruturaHora,
+      edicaoInline: true,
+      onUpdateField,
+    });
+
+    const variavel = container.querySelector<HTMLElement>('[data-vars="hora_inicio"]');
+    if (!variavel) throw new Error('Variável de horário não renderizada');
+    fireEvent.doubleClick(variavel);
+
+    const input = container.querySelector<HTMLInputElement>('input[type="time"]');
+    if (!input) throw new Error('Editor inline de horário não abriu');
+
+    // Primeiro segmento: a hora. O editor tem de continuar aberto para o minuto.
+    fireEvent.change(input, { target: { value: '08:00' } });
+    expect(container.querySelector('input[type="time"]')).not.toBeNull();
+    expect(onUpdateField).not.toHaveBeenCalled();
+
+    // Segundo segmento: os minutos.
+    fireEvent.change(input, { target: { value: '08:45' } });
+    expect(onUpdateField).not.toHaveBeenCalled();
+
+    fireEvent.blur(input);
+    expect(onUpdateField).toHaveBeenCalledWith('hora_inicio', '08:45', 'inline');
+  });
 });
 
 describe('DocumentViewer — alinhamento do bloco condicional', () => {

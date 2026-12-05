@@ -2,6 +2,7 @@ import React from 'react';
 import type { NumberingContext } from '../../../types';
 import { FormStructure, ContextoLocal, DadosDocumento, ValorCampo } from '../../../types';
 import { aplicarFiltroDocumento, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
+import { contarQuebrasNumeradas } from '../../../utils/markupValorVariavel';
 import { DocumentInlineTableAccess } from './DocumentInlineTableAccess';
 import { DocumentInlineVariable } from './DocumentInlineVariable';
 import { DocumentInlineAutoTable } from './DocumentInlineAutoTable';
@@ -326,12 +327,11 @@ export function processarTextoComVariaveis({
       );
     } else {
       let varExtraNumbers: string[] | undefined = undefined;
-      if (numeracaoInfo?.extraNumbers && typeof textoExibicao === 'string' && textoExibicao.includes('\n')) {
-        const parts = textoExibicao.split(/\r?\n/);
-        let breaksNeeded = 0;
-        for (let i = 1; i < parts.length; i++) {
-          if (parts[i].trim().length > 0) breaksNeeded++;
-        }
+      if (numeracaoInfo?.extraNumbers) {
+        // Contagem baseada no valor bruto: markup (<secao>, <b>, ...) e quebras de linha
+        // contam igual ao que o DocumentParagraphNode reservou para esta variável.
+        const baseQuebras = typeof valorBrutoReal === 'string' ? valorBrutoReal : textoExibicao;
+        const breaksNeeded = contarQuebrasNumeradas(baseQuebras);
         if (breaksNeeded > 0) {
           varExtraNumbers = numeracaoInfo.extraNumbers.slice(0, breaksNeeded);
           numeracaoInfo.extraNumbers = numeracaoInfo.extraNumbers.slice(breaksNeeded);

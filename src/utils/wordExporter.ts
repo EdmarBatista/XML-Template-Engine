@@ -562,21 +562,27 @@ function converterElementosBlocoDom(
           // achatava os níveis 2..6 no recuo do conteúdo da seção.
           const recuoFinal = calcularRecuoHierarquicoCm(levelPara);
 
-          const chunks: import('./domDocumentExtractor').SegmentoDom[][] = [];
+          const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean }[] = [];
             let currentChunk: import('./domDocumentExtractor').SegmentoDom[] = [];
+            // A quebra carrega o número da continuação (`data-word-num`, vindo do markup
+            // ou das quebras de linha). Sem número — `<secao numerar="false">` ou `<br>` —
+            // o trecho seguinte NÃO pode receber numeração nativa do Word.
+            let numerarChunk = true;
             normalizados.forEach(seg => {
               if (seg.isParagraphBreak) {
-                chunks.push(currentChunk);
+                chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
                 currentChunk = [];
+                numerarChunk = Boolean(seg.customNum);
               } else {
                 currentChunk.push(seg);
               }
             });
-            chunks.push(currentChunk);
+            chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
 
-            chunks.forEach(chunk => {
+            chunks.forEach(chunkAtual => {
+              const chunk = chunkAtual.segmentos;
               const hasText = chunk.some(s => s.texto.trim().length > 0);
-              const applyNumbering = deveUsarNumeracao && hasText;
+              const applyNumbering = deveUsarNumeracao && chunkAtual.numerar && hasText;
 
               if (applyNumbering) {
                 resultado.push(
@@ -632,25 +638,30 @@ function converterElementosBlocoDom(
       const segmentos = extrairSegmentosDeDom(el, {}, opcoes, deveUsarNumeracaoNativa);
       const normalizados = normalizarSegmentos(segmentos);
 
-      const chunks: import('./domDocumentExtractor').SegmentoDom[][] = [];
+      const chunks: { segmentos: import('./domDocumentExtractor').SegmentoDom[]; numerar: boolean }[] = [];
       let currentChunk: import('./domDocumentExtractor').SegmentoDom[] = [];
+      // Como no parágrafo com tabela: sem número na quebra (<secao numerar="false">,
+      // <br>), o trecho seguinte não recebe numeração nativa do Word.
+      let numerarChunk = true;
       normalizados.forEach(seg => {
         if (seg.isParagraphBreak) {
-          chunks.push(currentChunk);
+          chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
           currentChunk = [];
+          numerarChunk = Boolean(seg.customNum);
         } else {
           currentChunk.push(seg);
         }
       });
-      chunks.push(currentChunk);
+      chunks.push({ segmentos: currentChunk, numerar: numerarChunk });
 
       // Mesma regra do parágrafo dentro de tabela: o recuo vem do nível efetivo
       // do parágrafo, nunca do recuo herdado da seção.
       const recuoFinal = calcularRecuoHierarquicoCm(levelPara);
 
-      chunks.forEach(chunk => {
+      chunks.forEach(chunkAtual => {
+        const chunk = chunkAtual.segmentos;
         const hasText = chunk.some(s => s.texto.trim().length > 0);
-        const applyNumbering = deveUsarNumeracaoNativa && hasText;
+        const applyNumbering = deveUsarNumeracaoNativa && chunkAtual.numerar && hasText;
 
         if (applyNumbering) {
           resultado.push(
