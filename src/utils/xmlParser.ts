@@ -33,10 +33,12 @@ export function sanitizarXmlParaParser(xmlString: string): string {
     '&copy;': '&#169;',
     '&reg;': '&#174;',
     '&trade;': '&#8482;',
-    '&ldquo;': '"',
-    '&rdquo;': '"',
-    '&lsquo;': "'",
-    '&rsquo;': "'",
+    // Referências numéricas (e não aspas literais): dentro de um atributo, a aspa
+    // literal fecharia o valor e quebrava o documento inteiro.
+    '&ldquo;': '&#8220;',
+    '&rdquo;': '&#8221;',
+    '&lsquo;': '&#8216;',
+    '&rsquo;': '&#8217;',
     '&mdash;': '—',
     '&ndash;': '–',
     '&hellip;': '…',
@@ -651,6 +653,23 @@ export function criarModeloIntermediario(
         filhos.push(no);
       });
     });
+    // Conteúdo que ficou FORA de <conteudo> (depois do fechamento, dentro de
+    // <documento>) também faz parte do documento — antes era descartado em silêncio.
+    const docEl = xmlDoc.documentElement;
+    if (docEl && docEl.tagName.toLowerCase() === 'documento') {
+      Array.from(docEl.childNodes).forEach(n => {
+        if (n.nodeType === ELEMENT_NODE) {
+          const tag = (n as Element).tagName.toLowerCase();
+          if (['formulario', 'conteudo', 'comentarios'].includes(tag)) return;
+          const no = converterNoParaAst(n);
+          if (no) filhos.push(no);
+        } else if (n.nodeType === TEXT_NODE || n.nodeType === CDATA_SECTION_NODE) {
+          if (!(n.textContent || '').trim()) return;
+          const no = converterNoParaAst(n);
+          if (no) filhos.push(no);
+        }
+      });
+    }
     conteudo = { tipo: 'conteudo', atributos, filhos };
   } else if (nosDeConteudo.length > 0) {
     // A própria raiz é outra tag (ou <documento> contendo seções diretamente).
@@ -684,6 +703,8 @@ export function criarModeloIntermediario(
     dados,
     conteudo,
     xmlParts: xmlParts && xmlParts.length > 0 ? xmlParts : undefined,
+    // A lista era montada acima e nunca devolvida: os comentários do Word sumiam.
+    comentarios: comentarios.length > 0 ? comentarios : undefined,
   };
 }
 
