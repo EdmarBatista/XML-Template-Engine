@@ -118,7 +118,6 @@ export const DOCUMENT_THEME = {
       listIndentCm: 0.5,
       listIndentPt: 14.17,
       listIndentTwips: 283,
-      firstLineCm: 1.25,
     },
   },
 
@@ -131,7 +130,6 @@ export const DOCUMENT_THEME = {
       corVariavel: '#DC2626',
       variaveisVermelhas: false,
       alinhamento: 'justificado',
-      recuoPrimeiraLinha: 1.25,
       recuoEsquerdo: 0,
       espacoAntes: 2,
       espacoDepois: 4,

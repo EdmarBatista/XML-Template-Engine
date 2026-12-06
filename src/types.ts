@@ -216,7 +216,6 @@ export interface WordExportOptions {
   corVariavel?: string;
   variaveisVermelhas?: boolean;
   alinhamento?: string;
-  recuoPrimeiraLinha?: number;
   recuoEsquerdo?: number;
   espacoAntes?: number;
   espacoDepois?: number;
