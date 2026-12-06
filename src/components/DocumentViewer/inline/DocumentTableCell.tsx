@@ -390,9 +390,11 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
               autoFocus
               value={formatarHora(valorTemp)}
               onChange={e => {
+                // O input nativo emite change por segmento (hora, depois minuto):
+                // fechar/gravar aqui descartava o resto da digitação.
                 const val = e.target.value;
+                valorTempRef.current = val;
                 setValorTemp(val);
-                salvarValorDireto(val);
               }}
               onBlur={salvar}
               onKeyDown={handleKeyDown}

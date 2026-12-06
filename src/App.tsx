@@ -52,6 +52,7 @@ import { construirEstadoInicial, parseXmlDocument, criarModeloIntermediario } fr
 import { converterDocxParaModeloXml } from './docx/converter';
 import { TEMPLATE_NOVO_DOCUMENTO } from './utils/xmlEditorCompletions';
 import { motivoDoErro } from './utils/erros';
+import { calcularPreviewModelo } from './utils/previewModelo';
 import type { DadosDocumento } from './types';
 export default function App() {
   // Notificações visuais
@@ -314,15 +315,18 @@ export default function App() {
     window.addEventListener('mouseup', onMouseUp);
   }, [xmlEditorWidth]);
 
-  const previewModelo = React.useMemo(() => {
-    if (!isSideBySideEditing || !modelo) return modelo;
-    try {
-      const doc = parseXmlDocument(sideBySideXmlCode);
-      return criarModeloIntermediario(doc, xmlName, xmlParts || undefined);
-    } catch {
-      return modelo;
-    }
-  }, [isSideBySideEditing, sideBySideXmlCode, modelo, xmlName, xmlParts]);
+  const previewModelo = React.useMemo(
+    () =>
+      calcularPreviewModelo({
+        isSideBySideEditing,
+        modo: modoLadoALado,
+        sideBySideXmlCode,
+        modelo,
+        xmlName,
+        xmlParts,
+      }),
+    [isSideBySideEditing, modoLadoALado, sideBySideXmlCode, modelo, xmlName, xmlParts]
+  );
 
   const handleConvertWord = async () => {
     if (!wordFileToConvert) return;

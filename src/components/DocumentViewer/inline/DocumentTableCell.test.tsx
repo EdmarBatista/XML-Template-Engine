@@ -72,3 +72,47 @@ describe('DocumentTableCell — texto longo em tabela', () => {
     expect(Number(textarea!.getAttribute('rows'))).toBeGreaterThan(2);
   });
 });
+
+describe('DocumentTableCell — edição inline de horário', () => {
+  it('mantém o editor aberto e grava hora e minutos no blur', () => {
+    const onUpdateField = vi.fn();
+    const { container } = render(
+      <table>
+        <tbody>
+          <tr>
+            <DocumentTableCell
+              valorBruto="08:00"
+              listaNome="itens"
+              rowIndex={0}
+              colKey="hora"
+              colMeta={{ id: 'hora', label: 'Hora', tipo: 'hora' }}
+              onUpdateField={onUpdateField}
+              edicaoInline
+            />
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    const celula = container.querySelector('td');
+    if (!celula) throw new Error('Célula não renderizada');
+    fireEvent.doubleClick(celula);
+
+    const input = container.querySelector<HTMLInputElement>('input[type="time"]');
+    if (!input) throw new Error('Editor de horário não abriu');
+
+    fireEvent.change(input, { target: { value: '08:00' } });
+    expect(container.querySelector('input[type="time"]')).not.toBeNull();
+    expect(onUpdateField).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '08:45' } });
+    expect(onUpdateField).not.toHaveBeenCalled();
+
+    fireEvent.blur(input);
+    expect(onUpdateField).toHaveBeenCalledWith(
+      'itens',
+      [{ hora: '08:45' }],
+      'inline'
+    );
+  });
+});

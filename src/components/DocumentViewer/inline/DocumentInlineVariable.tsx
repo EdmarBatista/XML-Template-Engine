@@ -497,11 +497,20 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       }
 
       const numEl = rotulo ? (
-        <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">
+        // `data-ignore-export`: o rótulo já vai na quebra (data-word-num). Sem isso, no
+        // ramo com recuo o extrator emitia o número duas vezes (1.4.1. 1.4.1.) no PDF.
+        <span
+          data-word-num="true"
+          data-num-prefix="true"
+          data-ignore-export="true"
+          className="font-bold mr-2 text-slate-900 dark:text-slate-100"
+        >
           {rotulo}
         </span>
       ) : null;
 
+      // O rótulo viaja na quebra (é o que o Word/PDF leem); o span visual do número é
+      // marcado com data-ignore-export para não ser extraído de novo.
       const atributosQuebra = {
         'data-word-num': rotulo,
         ...(literal ? { 'data-word-num-literal': 'true' } : {}),

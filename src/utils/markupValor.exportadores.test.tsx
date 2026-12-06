@@ -359,6 +359,10 @@ describe('valor com tags — <secao> aninhada (subníveis)', () => {
     expect(pai, 'bloco do item pai não encontrado').toBeDefined();
     expect(filho, 'bloco do subnível não encontrado').toBeDefined();
     expect(filho!.margin![0]).toBeGreaterThan(pai!.margin![0]);
+
+    // O subnúmero sai uma vez só (já foi duplicado: "1.4.1. 1.4.1.").
+    const ocorrencias = (JSON.stringify(docDefinition).match(/1\.4\.1\./g) || []).length;
+    expect(ocorrencias).toBe(1);
   });
 });
 

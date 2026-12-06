@@ -190,7 +190,8 @@ function converterTabelaDom(
       c => c.getAttribute('data-ignore-export') !== 'true' &&
            c.getAttribute(WORD_ATTR_IGNORE) !== 'true'
     );
-    const isHeaderRow = tr.querySelector('th') !== null || rIdx === 0;
+    // Sem <cabecalho> o renderizador não emite <th>; a 1ª linha é dado comum.
+    const isHeaderRow = tr.querySelector('th') !== null;
     const cells: TableCell[] = [];
 
     cellElements.forEach(cell => {

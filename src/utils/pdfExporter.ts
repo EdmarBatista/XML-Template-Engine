@@ -269,9 +269,15 @@ function converterTabelaDomPdf(
 
   const widths = calcularLargurasColunasTabela(cellTexts, maxCols);
 
+  // Só as linhas realmente marcadas como cabeçalho (<th>) repetem entre páginas.
+  let headerRows = 0;
+  while (headerRows < trElements.length && trElements[headerRows].querySelector('th')) {
+    headerRows++;
+  }
+
   return {
     table: {
-      headerRows: DOCUMENT_THEME.table.headerRows,
+      headerRows: headerRows > 0 ? headerRows : undefined,
       widths,
       body,
     },
