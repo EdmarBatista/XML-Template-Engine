@@ -77,6 +77,9 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
   const valorTempRef = React.useRef(valorTemp);
   valorTempRef.current = valorTemp;
   const clickTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Guarda de commit único por sessão de edição: evita que o clique-fora e o
+  // blur gravem a mesma edição duas vezes (entrada duplicada no Ctrl+Z).
+  const jaCommitadoRef = React.useRef(false);
 
   const ehColunaInteira = tabelaAcesso.indice === null;
   const colTipo = colMeta
@@ -163,7 +166,21 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
     }
   }, [ehColunaInteira, tabelaAcesso, onUpdateField]);
 
+  // Grava um valor direto (radio/checkbox/select) respeitando a guarda de commit
+  // único. Só a primeira gravação da sessão é efetivada.
+  const commitarAcesso = (val: ValorCampo) => {
+    if (jaCommitadoRef.current) return;
+    jaCommitadoRef.current = true;
+    salvarAcesso(val);
+  };
+
   const salvar = () => {
+    if (jaCommitadoRef.current) {
+      setEditando(false);
+      return;
+    }
+    jaCommitadoRef.current = true;
+
     const raw = valorTempRef.current;
     let valFinal: ValorCampo = raw;
     if (isCheckbox) {
@@ -183,6 +200,7 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
 
   const cancelar = () => {
     setValorTemp(valorBruto ?? '');
+    valorTempRef.current = valorBruto ?? '';
     setEditando(false);
   };
 
@@ -292,6 +310,7 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
         if (isMasked) initialVal = exibirValorComMascara(initialVal, maskName);
       }
     }
+    jaCommitadoRef.current = false;
     setValorTemp(initialVal);
     setEditando(true);
   };
@@ -347,8 +366,10 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
                   value={opt}
                   checked={isChecked}
                   onChange={() => {
+                    // Radio grava no change e fecha o editor (commit único).
                     setValorTemp(opt);
-                    salvarAcesso(opt);
+                    commitarAcesso(opt);
+                    setEditando(false);
                   }}
                   className="w-3.5 h-3.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
@@ -371,9 +392,10 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
             value={String(valorTemp)}
             autoFocus
             onChange={e => {
+              // Select grava no change e fecha o editor (commit único).
               const val = e.target.value;
               setValorTemp(val);
-              salvarAcesso(val);
+              commitarAcesso(val);
               setEditando(false);
             }}
             onBlur={salvar}
@@ -409,9 +431,11 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
               type="checkbox"
               checked={isChecked}
               onChange={e => {
+                // Checkbox grava no change e fecha o editor (commit único).
                 const checked = e.target.checked;
                 setValorTemp(checked);
-                salvarAcesso(checked);
+                commitarAcesso(checked);
+                setEditando(false);
               }}
               className="w-3.5 h-3.5 text-blue-600 rounded cursor-pointer"
             />

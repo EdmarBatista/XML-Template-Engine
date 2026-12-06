@@ -10,18 +10,43 @@
  * 4. Alternância entre modelos (templates padrão e personalizados).
  * 5. Persistência e compilação de novos templates via editor ou upload.
  * 6. Suporte à inserção silenciosa de arquivos XML secundários.
+ *
+ * Sobre a lista de customizados: o template alvo é sempre decidido FORA e ANTES dos
+ * `setState`. Reatribuir `targetTemplate` dentro do updater de `setCustomTemplates`
+ * (como era feito) só funcionava porque o React executava o updater de forma síncrona;
+ * em StrictMode/lotes adiados o consumidor lia o valor antigo e o template ativo ficava
+ * órfão (id apontando para um modelo que não entrou na lista). Por isso existe
+ * `templatesRef`: um espelho síncrono da lista, usado para calcular a próxima lista e o
+ * alvo, e `commitTemplates`, que grava no estado e no LocalStorage de uma vez.
  */
 
 import React from 'react';
 import { DEFAULT_TEMPLATES, TemplateItem } from '../data/defaultTemplates';
 import { StorageService } from '../services/storageService';
 import { IntermediateModel, XmlPart, DadosDocumento } from '../types';
-import { construirEstadoInicial, criarModeloIntermediario, parseXmlDocument, concatenarXmlsParticionados } from '../utils/xmlParser';
+import { ToastTipo } from '../hooks/useToast';
+import { construirEstadoInicial, criarModeloIntermediario, parseXmlDocument } from '../utils/xmlParser';
 
 import { motivoDoErro } from '../utils/erros';
 interface UseDocumentEngineProps {
-  showToast: (msg: string) => void;
+  showToast: (msg: string, tipo?: ToastTipo) => void;
   onNovoEstadoGerado?: (novoEstado: DadosDocumento) => void;
+}
+
+/**
+ * Localiza o modelo que representa o MESMO documento na lista de customizados.
+ *
+ * Identidade é o id (chave dos dados salvos por template) ou o conteúdo XML — nunca o
+ * nome: reimportar o mesmo arquivo com outro nome deve atualizar o modelo existente
+ * (mantendo os dados preenchidos atrelados ao id), e dois arquivos homônimos com
+ * conteúdos diferentes são modelos distintos.
+ */
+function indiceDoTemplate(lista: TemplateItem[], xml: string, id?: string): number {
+  if (id) {
+    const porId = lista.findIndex(t => t.id === id);
+    if (porId >= 0) return porId;
+  }
+  return lista.findIndex(t => t.xml === xml);
 }
 
 export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocumentEngineProps) {
@@ -29,6 +54,16 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
   const [customTemplates, setCustomTemplates] = React.useState<TemplateItem[]>(() =>
     StorageService.loadCustomTemplates()
   );
+
+  // Espelho síncrono da lista (o updater de setState não devolve o valor calculado)
+  const templatesRef = React.useRef<TemplateItem[]>(customTemplates);
+
+  // Grava a lista no estado e no LocalStorage — sempre fora de um updater de estado
+  const commitTemplates = React.useCallback((next: TemplateItem[]) => {
+    templatesRef.current = next;
+    setCustomTemplates(next);
+    StorageService.saveCustomTemplates(next);
+  }, []);
 
   // Template atualmente selecionado
   const [currentTemplate, setCurrentTemplate] = React.useState<TemplateItem>(() => {
@@ -142,9 +177,11 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
 
         const partsFinal = novasXmlParts !== undefined ? novasXmlParts : xmlParts;
+        const partesParaSalvar = partsFinal && partsFinal.length > 0 ? partsFinal : undefined;
+
         const doc = parseXmlDocument(novoXml);
-        const novoModelo = criarModeloIntermediario(doc, nomeFinal, partsFinal || undefined);
-        
+        const novoModelo = criarModeloIntermediario(doc, nomeFinal, partesParaSalvar);
+
         // Constrói novo estado filtrando e mesclando com os novos dados recebidos
         const novoEstado = construirEstadoInicial(novoModelo.formulario.campos);
         if (novosDados) {
@@ -157,66 +194,48 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         const jsonStrNovo = JSON.stringify(novoEstado, null, 2);
         StorageService.saveJsonHistory(nomeFinal, jsonStrNovo);
 
+        // Alvo calculado de forma síncrona, antes de qualquer setState
+        const lista = templatesRef.current;
+        const isDefault = DEFAULT_TEMPLATES.some(t => t.id === currentTemplate.id);
+        const indexAtual = lista.findIndex(t => t.id === currentTemplate.id);
+
+        let targetTemplate: TemplateItem;
+        let proximaLista: TemplateItem[];
+
+        if (!isDefault && indexAtual >= 0) {
+          targetTemplate = {
+            ...lista[indexAtual],
+            nome: nomeFinal,
+            xml: novoXml,
+            json: jsonStrNovo ?? lista[indexAtual].json,
+            xmlParts: partesParaSalvar,
+          };
+          proximaLista = lista.map((t, i) => (i === indexAtual ? targetTemplate : t));
+        } else {
+          // Modelo nativo editado (ou customizado ainda não persistido): vira cópia própria
+          targetTemplate = {
+            id: 'custom-' + Date.now(),
+            nome: nomeFinal,
+            descricao: isDefault
+              ? `Cópia personalizada de ${currentTemplate.nome}`
+              : 'Modelo personalizado',
+            categoria: 'Personalizados',
+            xml: novoXml,
+            json: jsonStrNovo ?? currentTemplate.json,
+            xmlParts: partesParaSalvar,
+          };
+          proximaLista = [targetTemplate, ...lista];
+        }
+
+        commitTemplates(proximaLista);
+        StorageService.setLastTemplateId(targetTemplate.id);
+
+        setCurrentTemplate(targetTemplate);
         setRawXml(novoXml);
         setXmlName(nomeFinal);
-        setXmlParts(partsFinal || null);
+        setXmlParts(partesParaSalvar ?? null);
         setModelo(novoModelo);
         setXmlError(null);
-
-        const isDefault = DEFAULT_TEMPLATES.some(t => t.id === currentTemplate.id);
-
-        setCustomTemplates(prev => {
-          let nextList = [...prev];
-          let targetId = currentTemplate.id;
-
-          if (!isDefault) {
-            const idx = nextList.findIndex(t => t.id === currentTemplate.id);
-            if (idx >= 0) {
-              const updated: TemplateItem = {
-                ...nextList[idx],
-                nome: nomeFinal,
-                xml: novoXml,
-                json: jsonStrNovo ?? nextList[idx].json,
-                xmlParts: partsFinal && partsFinal.length > 0 ? partsFinal : undefined,
-              };
-              nextList[idx] = updated;
-              targetId = updated.id;
-              setCurrentTemplate(updated);
-            } else {
-              const newId = 'custom-' + Date.now();
-              const newTpl: TemplateItem = {
-                id: newId,
-                nome: nomeFinal,
-                descricao: 'Modelo personalizado',
-                categoria: 'Personalizados',
-                xml: novoXml,
-                json: jsonStrNovo,
-                xmlParts: partsFinal && partsFinal.length > 0 ? partsFinal : undefined,
-              };
-              nextList.unshift(newTpl);
-              targetId = newId;
-              setCurrentTemplate(newTpl);
-            }
-          } else {
-            const newId = 'custom-' + Date.now();
-            const newTpl: TemplateItem = {
-              id: newId,
-              nome: nomeFinal,
-              descricao: `Cópia personalizada de ${currentTemplate.nome}`,
-              categoria: 'Personalizados',
-              xml: novoXml,
-              json: jsonStrNovo ?? currentTemplate.json,
-              xmlParts: partsFinal && partsFinal.length > 0 ? partsFinal : undefined,
-            };
-            nextList.unshift(newTpl);
-            targetId = newId;
-            setCurrentTemplate(newTpl);
-          }
-
-          StorageService.saveCustomTemplates(nextList);
-          StorageService.setLastTemplateId(targetId);
-          return nextList;
-        });
 
         if (onNovoEstadoGerado) {
           onNovoEstadoGerado(novoEstado);
@@ -228,7 +247,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         alert(`Erro ao compilar: ${motivoDoErro(err)}`);
       }
     },
-    [currentTemplate, xmlName, xmlParts, onNovoEstadoGerado, showToast]
+    [commitTemplates, currentTemplate, xmlName, xmlParts, onNovoEstadoGerado, showToast]
   );
 
   // Carrega arquivo XML e opcionalmente preenchimento JSON e partes XML
@@ -244,10 +263,11 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
 
         const doc = parseXmlDocument(novoXml);
-        const novoModelo = criarModeloIntermediario(doc, nomeLimpo, partesCarregadas);
+        const partesFinal = partesCarregadas && partesCarregadas.length > 0 ? partesCarregadas : undefined;
+        const novoModelo = criarModeloIntermediario(doc, nomeLimpo, partesFinal);
 
         let jsonPayloadStr = jsonPayload ? JSON.stringify(jsonPayload.dados ? jsonPayload.dados : jsonPayload, null, 2) : undefined;
-        
+
         if (jsonPayloadStr) {
           StorageService.saveJsonHistory(nomeLimpo, jsonPayloadStr);
         } else {
@@ -258,42 +278,49 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
           }
         }
 
-        let targetTemplate: TemplateItem = {
-          id: 'custom-' + Date.now(),
+        // 1) Alvo decidido de forma síncrona (id ou conteúdo), ANTES dos setState
+        const lista = templatesRef.current;
+        const indexExistente = indiceDoTemplate(lista, novoXml);
+        const base: TemplateItem =
+          indexExistente >= 0
+            ? lista[indexExistente]
+            : {
+                id: 'custom-' + Date.now(),
+                nome: nomeLimpo,
+                descricao: 'Modelo personalizado importado',
+                categoria: 'Personalizados',
+                xml: novoXml,
+              };
+
+        const targetTemplate: TemplateItem = {
+          ...base,
           nome: nomeLimpo,
-          descricao: partesCarregadas && partesCarregadas.length > 0 ? `Modelo particionado em ${partesCarregadas.length} seções` : 'Modelo personalizado importado',
-          categoria: 'Personalizados',
           xml: novoXml,
-          json: jsonPayloadStr,
-          xmlParts: partesCarregadas && partesCarregadas.length > 0 ? partesCarregadas : undefined,
+          json: jsonPayloadStr ?? base.json,
+          xmlParts: partesFinal ?? base.xmlParts,
+          descricao: partesFinal
+            ? `Modelo particionado em ${partesFinal.length} seções`
+            : base.descricao || 'Modelo personalizado importado',
         };
 
-        setCustomTemplates(prev => {
-          const idx = prev.findIndex(t => t.nome.toLowerCase() === nomeLimpo.toLowerCase());
-          let nextList = [...prev];
-          if (idx >= 0) {
-            targetTemplate = {
-              ...prev[idx],
-              xml: novoXml,
-              nome: nomeLimpo,
-              json: jsonPayloadStr ?? prev[idx].json,
-              xmlParts: partesCarregadas && partesCarregadas.length > 0 ? partesCarregadas : prev[idx].xmlParts,
-            };
-            nextList[idx] = targetTemplate;
-          } else {
-            nextList.unshift(targetTemplate);
-          }
-          StorageService.saveCustomTemplates(nextList);
-          return nextList;
-        });
+        const proximaLista =
+          indexExistente >= 0
+            ? lista.map((t, i) => (i === indexExistente ? targetTemplate : t))
+            : [targetTemplate, ...lista];
 
+        // 2) Persistência fora do updater de estado
+        commitTemplates(proximaLista);
+        StorageService.setLastTemplateId(targetTemplate.id);
+
+        // 3) Estados do modelo
         setCurrentTemplate(targetTemplate);
         setRawXml(novoXml);
         setXmlName(nomeLimpo);
-        setXmlParts(partesCarregadas && partesCarregadas.length > 0 ? partesCarregadas : null);
+        setXmlParts(partesFinal ?? null);
         setModelo(novoModelo);
         setXmlError(null);
 
+        // 4) Dados do formulário
         const novoEstado = construirEstadoInicial(novoModelo.formulario.campos);
         if (jsonPayload) {
           const dadosExtraidos = jsonPayload.dados ? jsonPayload.dados : jsonPayload;
@@ -320,91 +347,98 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         if (onNovoEstadoGerado) {
           onNovoEstadoGerado(novoEstado);
         }
-        StorageService.setLastTemplateId(targetTemplate.id);
-        StorageService.saveFormDataForTemplate(targetTemplate.id, novoEstado);
 
-        if (partesCarregadas && partesCarregadas.length > 0) {
-          showToast(`Documento particionado em ${partesCarregadas.length} partes ("${nomeLimpo}") carregado com sucesso!`);
+        // 5) Gravação dos dados: se o LocalStorage recusar (cota/privado), o usuário
+        // precisa saber — a UI dizia "carregado com sucesso" mesmo sem ter salvado.
+        const dadosSalvos = StorageService.saveFormDataForTemplate(targetTemplate.id, novoEstado);
+
+        if (partesFinal) {
+          showToast(`Documento particionado em ${partesFinal.length} partes ("${nomeLimpo}") carregado com sucesso!`);
         } else if (jsonPayload) {
           showToast(`Modelo "${nomeLimpo}" e dados JSON carregados juntos com sucesso!`);
         } else {
           showToast(`Modelo "${nomeLimpo}" carregado com sucesso!`);
+        }
+
+        if (!dadosSalvos) {
+          showToast(
+            `Modelo "${nomeLimpo}" carregado, mas o preenchimento NÃO foi salvo: armazenamento local cheio ou indisponível.`,
+            'erro'
+          );
         }
       } catch (err) {
         setXmlError(motivoDoErro(err));
         alert(`Erro ao processar modelo XML: ${motivoDoErro(err)}`);
       }
     },
-    [onNovoEstadoGerado, showToast]
+    [commitTemplates, onNovoEstadoGerado, showToast]
   );
 
   // Adiciona arquivos XML adicionais silenciosamente aos templates customizados
-  const adicionarTemplateSilencioso = React.useCallback((nome: string, xml: string) => {
-    try {
-      parseXmlDocument(xml);
-      let nomeLimpo = nome.trim() || 'Modelo.xml';
-      if (!nomeLimpo.toLowerCase().endsWith('.xml')) {
-        nomeLimpo += '.xml';
-      }
-      setCustomTemplates(prev => {
-        const idx = prev.findIndex(t => t.nome.toLowerCase() === nomeLimpo.toLowerCase());
-        let nextList = [...prev];
-        if (idx >= 0) {
-          nextList[idx] = { ...prev[idx], xml, nome: nomeLimpo };
-        } else {
-          nextList.push({
-            id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            nome: nomeLimpo,
-            descricao: 'Modelo personalizado importado',
-            categoria: 'Personalizados',
-            xml,
-          });
+  const adicionarTemplateSilencioso = React.useCallback(
+    (nome: string, xml: string) => {
+      try {
+        parseXmlDocument(xml);
+        let nomeLimpo = nome.trim() || 'Modelo.xml';
+        if (!nomeLimpo.toLowerCase().endsWith('.xml')) {
+          nomeLimpo += '.xml';
         }
-        StorageService.saveCustomTemplates(nextList);
-        return nextList;
-      });
-    } catch (e) {
-      console.warn('Erro ao validar arquivo XML adicional:', e);
-    }
-  }, []);
+
+        const lista = templatesRef.current;
+        const indexExistente = indiceDoTemplate(lista, xml);
+        const proximaLista =
+          indexExistente >= 0
+            ? lista.map((t, i) => (i === indexExistente ? { ...t, xml, nome: nomeLimpo } : t))
+            : [
+                ...lista,
+                {
+                  id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                  nome: nomeLimpo,
+                  descricao: 'Modelo personalizado importado',
+                  categoria: 'Personalizados',
+                  xml,
+                } as TemplateItem,
+              ];
+
+        commitTemplates(proximaLista);
+      } catch (e) {
+        console.warn('Erro ao validar arquivo XML adicional:', e);
+      }
+    },
+    [commitTemplates]
+  );
 
   // Remover Template Customizado e/ou Dados
   const handleRemoveCustomTemplate = React.useCallback(
     (t: TemplateItem, removeXml: boolean, removeJson: boolean) => {
+      // Os dados de um modelo vivem em DOIS registros: o mapa por id (`saved_form_data`)
+      // e o histórico JSON por nome de arquivo. Apagar um sem o outro fazia o modelo
+      // "ressuscitar" preenchido ao ser selecionado de novo — os dois saem juntos.
       if (removeJson) {
         StorageService.removeJsonHistory(t.nome);
+        StorageService.clearFormDataForTemplate(t.id);
       }
 
-      setCustomTemplates(prev => {
-        let next = [...prev];
-        
-        if (removeXml) {
-          next = next.filter(item => item.id !== t.id);
-        } else if (removeJson) {
-          // Mantém o XML mas limpa o JSON atrelado
-          const idx = next.findIndex(item => item.id === t.id);
-          if (idx >= 0) {
-            next[idx] = { ...next[idx], json: undefined };
-          }
-        }
-        
-        StorageService.saveCustomTemplates(next);
+      const lista = templatesRef.current;
+      const proximaLista = removeXml
+        ? lista.filter(item => item.id !== t.id)
+        : removeJson
+          ? lista.map(item => (item.id === t.id ? { ...item, json: undefined } : item))
+          : lista;
 
-        if (removeXml && currentTemplate.id === t.id) {
-          if (next.length > 0) {
-            handleSelectTemplate(next[0]);
-          } else {
-            handleSelectTemplate(DEFAULT_TEMPLATES[0]);
-          }
-        } else if (!removeXml && removeJson && currentTemplate.id === t.id) {
-          setCurrentTemplate(prevTpl => ({ ...prevTpl, json: undefined }));
-        }
-        
-        return next;
-      });
+      commitTemplates(proximaLista);
+
+      const eraTemplateAtivo = currentTemplate.id === t.id;
+
+      if (removeXml && eraTemplateAtivo) {
+        handleSelectTemplate(proximaLista.length > 0 ? proximaLista[0] : DEFAULT_TEMPLATES[0]);
+      } else if (!removeXml && removeJson && eraTemplateAtivo) {
+        setCurrentTemplate(prevTpl => ({ ...prevTpl, json: undefined }));
+      }
+
       showToast('Ação concluída com sucesso.');
     },
-    [currentTemplate.id, handleSelectTemplate, showToast]
+    [commitTemplates, currentTemplate.id, handleSelectTemplate, showToast]
   );
 
   return {

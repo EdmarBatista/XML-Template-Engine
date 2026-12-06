@@ -125,20 +125,11 @@ interface ReferenciaNumeracao {
   indiceAtual?: number;
 }
 
-/**
- * O `TableRow` do docx nao expoe as celulas que recebeu, entao a contagem de colunas
- * precisa inspecionar o array interno `root`. Este tipo descreve o minimo dessa
- * reflexao — o nome do construtor de cada filho.
- */
-interface LinhaDocxRefletida {
-  root?: { constructor?: { name?: string } }[];
-}
-
 function espacoParagrafo(opcoes: Required<WordExportOptions>, ajustes: AjustesEspacamento = {}) {
   return {
     before: Math.max(0, Math.round(Number(ajustes.espacoAntes ?? opcoes.espacoAntes ?? DOCUMENT_THEME.spacing.paragraph.beforePt) * 20)),
     after: Math.max(0, Math.round(Number(ajustes.espacoDepois ?? opcoes.espacoDepois ?? DOCUMENT_THEME.spacing.paragraph.afterPt) * 20)),
-    line: Math.max(1, Math.round(Number(ajustes.entreLinhas ?? opcoes.entreLinhas ?? DOCUMENT_THEME.typography.lineHeights.table) * 240)),
+    line: Math.max(1, Math.round(Number(ajustes.entreLinhas ?? opcoes.entreLinhas ?? DOCUMENT_THEME.typography.lineHeights.body) * 240)),
   };
 }
 
@@ -150,6 +141,8 @@ function criarParagrafo(
     recuoEsquerdo?: number;
     espacoAntes?: number;
     espacoDepois?: number;
+    /** Entrelinha em múltiplos da fonte (1.35 = corpo, 1.15 = tabela). */
+    entreLinhas?: number;
     numbering?: { reference: string; level: number };
     bullet?: { level: number };
     heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel];
@@ -177,13 +170,21 @@ function criarParagrafo(
 
 /**
  * Converte tabela HTML em tabela nativa do Word com preenchimento de cabeçalho, bordas e padding calibrados.
+ *
+ * Mesclagens (colspan/rowspan) são lidas da própria célula e repassadas ao docx como
+ * `columnSpan`/`rowSpan`. A grade é montada em forma de matriz para permanecer
+ * retangular: cada posição guarda a célula ORIGEM e as posições cobertas viram `null`.
+ * Só as origens viram `TableCell`; o docx 9.16 gera sozinho as células de continuação
+ * (`w:vMerge w:val="continue"`) a partir do `rowSpan`, no índice de coluna correto — é o
+ * mesmo layout que o PDF monta manualmente, mas sem duplicar as continuações.
  */
 function converterTabelaDom(
   tabelaEl: HTMLElement,
   opcoes: Required<WordExportOptions>
 ): Table | Paragraph {
-  const rows: TableRow[] = [];
   const trElements = Array.from(tabelaEl.querySelectorAll('tr'));
+  // grid[r][c]: TableCell ORIGEM daquela posição; `null` = posição coberta por mesclagem.
+  const grid: (TableCell | null)[][] = [];
 
   trElements.forEach((tr, rIdx) => {
     const cellElements = Array.from(tr.querySelectorAll('th, td')).filter(
@@ -192,10 +193,17 @@ function converterTabelaDom(
     );
     // Sem <cabecalho> o renderizador não emite <th>; a 1ª linha é dado comum.
     const isHeaderRow = tr.querySelector('th') !== null;
-    const cells: TableCell[] = [];
+    if (!grid[rIdx]) grid[rIdx] = [];
 
+    let col = 0;
     cellElements.forEach(cell => {
+      // Pula posições já ocupadas por um rowspan vindo de uma linha anterior.
+      while (grid[rIdx][col] !== undefined) col++;
+
       const isHeader = cell.tagName.toLowerCase() === 'th' || isHeaderRow;
+      const colSpan = Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10) || 1);
+      const rowSpan = Math.max(1, parseInt(cell.getAttribute('rowspan') || '1', 10) || 1);
+
       const segmentos = extrairSegmentosDeDom(
         cell,
         {
@@ -208,32 +216,54 @@ function converterTabelaDom(
       );
       const runs = segmentosParaRuns(normalizarSegmentos(segmentos), opcoes);
 
-      cells.push(
-        new TableCell({
-          shading: isHeader ? { fill: DOCUMENT_THEME.colors.tableHeaderBgHex } : undefined,
-          margins: {
-            top: DOCUMENT_THEME.table.cellPadding.topTwips,
-            bottom: DOCUMENT_THEME.table.cellPadding.bottomTwips,
-            left: DOCUMENT_THEME.table.cellPadding.leftTwips,
-            right: DOCUMENT_THEME.table.cellPadding.rightTwips,
-          },
-          children: [
-            criarParagrafo(runs, opcoes, {
-              alinhamento: 'esquerda',
-              espacoAntes: 0,
-              espacoDepois: 0,
-            }),
-          ],
-        })
-      );
-    });
+      grid[rIdx][col] = new TableCell({
+        shading: isHeader ? { fill: DOCUMENT_THEME.colors.tableHeaderBgHex } : undefined,
+        margins: {
+          top: DOCUMENT_THEME.table.cellPadding.topTwips,
+          bottom: DOCUMENT_THEME.table.cellPadding.bottomTwips,
+          left: DOCUMENT_THEME.table.cellPadding.leftTwips,
+          right: DOCUMENT_THEME.table.cellPadding.rightTwips,
+        },
+        ...(colSpan > 1 ? { columnSpan: colSpan } : {}),
+        ...(rowSpan > 1 ? { rowSpan } : {}),
+        children: [
+          criarParagrafo(runs, opcoes, {
+            alinhamento: 'esquerda',
+            espacoAntes: 0,
+            espacoDepois: 0,
+            // Células de tabela seguem o mesmo espaçamento compacto do PDF.
+            entreLinhas: DOCUMENT_THEME.typography.lineHeights.table,
+          }),
+        ],
+      });
 
-    if (cells.length) {
-      rows.push(new TableRow({ children: cells, tableHeader: isHeaderRow, cantSplit: DOCUMENT_THEME.table.cantSplit }));
-    }
+      // Posições cobertas pelo colspan, na mesma linha.
+      for (let k = 1; k < colSpan; k++) grid[rIdx][col + k] = null;
+
+      // Posições cobertas pelo rowspan, nas linhas seguintes.
+      for (let rr = rIdx + 1; rr < rIdx + rowSpan && rr < trElements.length; rr++) {
+        if (!grid[rr]) grid[rr] = [];
+        for (let k = 0; k < colSpan; k++) {
+          if (grid[rr][col + k] === undefined) grid[rr][col + k] = null;
+        }
+      }
+
+      col += colSpan;
+    });
   });
 
-  if (rows.length === 0) {
+  const maxCols = Math.max(1, ...grid.map(linha => linha?.length || 0));
+
+  // Cada linha envia só as suas células ORIGEM. Uma linha totalmente coberta por
+  // rowspans acima fica com `children` vazio de propósito: o docx preenche as
+  // continuações antes de gravar, mantendo a grade fechada.
+  const rows: TableRow[] = grid.map((linha, rIdx) => {
+    const cells = (linha || []).filter((c): c is TableCell => c != null);
+    const isHeaderRow = trElements[rIdx]?.querySelector('th') !== null;
+    return new TableRow({ children: cells, tableHeader: isHeaderRow, cantSplit: DOCUMENT_THEME.table.cantSplit });
+  });
+
+  if (rows.length === 0 || maxCols < 1) {
     return new Paragraph({
       children: [new TextRun({ text: '' })],
       spacing: { before: 0, after: 0 },
@@ -246,12 +276,9 @@ function converterTabelaDom(
     style: BorderStyle.SINGLE,
   };
 
-  const maxCells = Math.max(
-    1,
-    ...rows.map(r => (r as unknown as LinhaDocxRefletida).root
-      ?.filter(c => c?.constructor?.name === 'TableCell').length || 1)
-  );
-  const columnWidths = Array(Math.max(1, maxCells)).fill(Math.floor(100 / Math.max(1, maxCells)));
+  // Uma coluna de grid por coluna LÓGICA (já contando as mesclagens), senão o
+  // w:tblGrid fica mais curto que o número de células e a tabela desalinha.
+  const columnWidths = Array(maxCols).fill(Math.floor(100 / maxCols));
 
   return new Table({
     width: {
@@ -274,12 +301,16 @@ function converterTabelaDom(
 function converterListaDom(
   listaEl: HTMLElement,
   opcoes: Required<WordExportOptions>,
-  contadorListas: { valor: number }
+  contadorListas: { valor: number },
+  recuoSecao = 0
 ): Paragraph[] {
   const isOl = listaEl.tagName.toLowerCase() === 'ol' || listaEl.getAttribute(WORD_ATTR_NUMERADA) === 'true';
   const tipoLista = (listaEl.getAttribute(WORD_ATTR_TIPO_LISTA) || '').toLowerCase();
   const itens = Array.from(listaEl.querySelectorAll(`:scope > li, :scope > [${WORD_ATTR_TIPO}="${WORD_TIPO_ITEM}"]`));
   const resultado: Paragraph[] = [];
+  // O recuo da lista respeita a seção que a contém (mesma regra do PDF): dentro de
+  // uma seção aninhada, o recuo da seção substitui o recuo padrão da lista na raiz.
+  const recuoListaCm = recuoSecao > 0 ? recuoSecao : DOCUMENT_THEME.margins.indentation.listIndentCm;
 
   let refLista = '';
   if (isOl) {
@@ -308,6 +339,8 @@ function converterListaDom(
         criarParagrafo(runs, opcoes, {
           alinhamento: opcoes.alinhamento || 'justificado',
           numbering: { reference: refLista, level: 0 },
+          // Sobrescreve o recuo do nível de numeração para acompanhar a seção.
+          recuoEsquerdo: recuoListaCm,
           espacoAntes: DOCUMENT_THEME.spacing.list.beforePt,
           espacoDepois: DOCUMENT_THEME.spacing.list.afterPt,
         })
@@ -317,7 +350,7 @@ function converterListaDom(
         criarParagrafo(runs, opcoes, {
           alinhamento: opcoes.alinhamento || 'justificado',
           bullet: { level: 0 },
-          recuoEsquerdo: DOCUMENT_THEME.margins.indentation.listIndentCm,
+          recuoEsquerdo: recuoListaCm,
           espacoAntes: DOCUMENT_THEME.spacing.list.beforePt,
           espacoDepois: DOCUMENT_THEME.spacing.list.afterPt,
         })
@@ -714,7 +747,7 @@ function converterElementosBlocoDom(
 
     // 6. Listas (<ol>, <ul>, <div data-word-type="lista">)
     if (wordType === WORD_TIPO_LISTA || tag === 'ol' || tag === 'ul') {
-      resultado.push(...converterListaDom(el, opcoes, contadorListas));
+      resultado.push(...converterListaDom(el, opcoes, contadorListas, recuoSecao));
       return;
     }
 
@@ -881,9 +914,9 @@ export async function exportarParaWord(
 
   for (let i = 1; i <= 50; i++) {
     numberingConfig.push(criarOpcoesLista(`edmlista_dec_${i}`, cfg, LevelFormat.DECIMAL, '%1.'));
-    numberingConfig.push(criarOpcoesLista(`edmlista_uroman_${i}`, cfg, LevelFormat.UPPER_ROMAN, '%1)'));
-    numberingConfig.push(criarOpcoesLista(`edmlista_lroman_${i}`, cfg, LevelFormat.LOWER_ROMAN, '%1)'));
-    numberingConfig.push(criarOpcoesLista(`edmlista_lalpha_${i}`, cfg, LevelFormat.LOWER_LETTER, '%1)'));
+    numberingConfig.push(criarOpcoesLista(`edmlista_uroman_${i}`, cfg, LevelFormat.UPPER_ROMAN, '%1.'));
+    numberingConfig.push(criarOpcoesLista(`edmlista_lroman_${i}`, cfg, LevelFormat.LOWER_ROMAN, '%1.'));
+    numberingConfig.push(criarOpcoesLista(`edmlista_lalpha_${i}`, cfg, LevelFormat.LOWER_LETTER, '%1.'));
     numberingConfig.push(criarOpcoesLista(`edmlista_ualpha_${i}`, cfg, LevelFormat.UPPER_LETTER, '%1.'));
     numberingConfig.push(criarOpcoesLista(`edmlista${i}`, cfg, LevelFormat.DECIMAL, '%1.'));
   }

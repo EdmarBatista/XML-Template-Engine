@@ -179,28 +179,37 @@ export function useFilePackageActions({
   // Upload de arquivo XML (ou seleção múltipla)
   const handleUploadXml = React.useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []);
+      const input = e.target;
+      const files = Array.from(input.files || []);
       if (files.length === 0) return;
 
-      if (files.length === 1 && (files[0].name.toLowerCase().endsWith('.zip') || files[0].type.includes('zip'))) {
-        await processarArquivoZip(files[0]);
-        // e.target.value = '';
-        return;
-      }
+      try {
+        if (files.length === 1 && (files[0].name.toLowerCase().endsWith('.zip') || files[0].type.includes('zip'))) {
+          await processarArquivoZip(files[0]);
+          return;
+        }
 
-      await processarMultiplosArquivos(files);
-      // e.target.value = '';
+        await processarMultiplosArquivos(files);
+      } finally {
+        // Zera o input para que reimportar o MESMO arquivo dispare um novo `change`
+        // (o navegador só emite `change` quando o valor do input muda).
+        input.value = '';
+      }
     },
     [processarArquivoZip, processarMultiplosArquivos]
   );
 
   // Upload de pacote ZIP
   const handleUploadZip = React.useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const input = e.target;
+      const file = input.files?.[0];
       if (!file) return;
-      processarArquivoZip(file);
-      // e.target.value = '';
+      try {
+        await processarArquivoZip(file);
+      } finally {
+        input.value = '';
+      }
     },
     [processarArquivoZip]
   );
@@ -208,7 +217,8 @@ export function useFilePackageActions({
   // Upload de arquivo JSON com dados
   const handleUploadJson = React.useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
+      const input = e.target;
+      const file = input.files?.[0];
       if (!file) return;
       try {
         const content = await FilePackageService.readFileAsText(file);
@@ -220,8 +230,9 @@ export function useFilePackageActions({
         }
       } catch (err) {
         alert('Arquivo JSON inválido: ' + motivoDoErro(err));
+      } finally {
+        input.value = '';
       }
-      // e.target.value = '';
     },
     [setDados, showToast]
   );

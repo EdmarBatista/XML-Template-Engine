@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+// Hook de estado: precisa de renderHook (DOM), mas o LocalStorage é totalmente mockado —
+// o que interessa aqui é a ORDEM/COERÊNCIA das decisões do hook, não a persistência real.
+
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const storage = vi.hoisted(() => ({
+  loadCustomTemplates: vi.fn<() => unknown[]>(),
+  saveCustomTemplates: vi.fn(),
+  getLastTemplateId: vi.fn<() => string | null>(),
+  setLastTemplateId: vi.fn(),
+  loadFormData: vi.fn<() => Record<string, unknown>>(),
+  saveFormDataForTemplate: vi.fn<() => boolean>(),
+  clearFormDataForTemplate: vi.fn(),
+  loadJsonHistory: vi.fn<() => string | undefined>(),
+  saveJsonHistory: vi.fn(),
+  removeJsonHistory: vi.fn(),
+}));
+
+vi.mock('../services/storageService', () => ({ StorageService: storage }));
+
+import { useDocumentEngine } from './useDocumentEngine';
+import { DEFAULT_TEMPLATES } from '../data/defaultTemplates';
+import { concatenarXmlsParticionados } from '../utils/xmlParser';
+import type { TemplateItem } from '../data/defaultTemplates';
+
+/** Documento mínimo aceito pelo parser (sem campos de formulário). */
+const documento = (texto: string) =>
+  `<documento><formulario></formulario><conteudo><p>${texto}</p></conteudo></documento>`;
+
+function renderEngine() {
+  const showToast = vi.fn();
+  const onNovoEstadoGerado = vi.fn();
+  const view = renderHook(() => useDocumentEngine({ showToast, onNovoEstadoGerado }));
+  return { ...view, showToast, onNovoEstadoGerado };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  storage.loadCustomTemplates.mockReturnValue([]);
+  storage.getLastTemplateId.mockReturnValue(null);
+  storage.loadFormData.mockReturnValue({});
+  storage.loadJsonHistory.mockReturnValue(undefined);
+  storage.saveFormDataForTemplate.mockReturnValue(true);
+});
+
+describe('useDocumentEngine — template ativo coerente com a lista', () => {
+  it('importar o mesmo XML duas vezes não duplica modelo e mantém o id (chave dos dados)', () => {
+    const { result } = renderEngine();
+    const xml = documento('Um');
+
+    act(() => result.current.carregarXmlEJson(xml, 'Modelo A.xml', { nome: 'Ana' }));
+    const idPrimeiro = result.current.currentTemplate.id;
+
+    expect(result.current.customTemplates).toHaveLength(1);
+    // o template ativo é EXATAMENTE o que entrou na lista (antes ficava órfão)
+    expect(result.current.customTemplates[0].id).toBe(idPrimeiro);
+
+    // mesmo conteúdo, outro nome: dedupe por conteúdo, dados continuam na mesma chave
+    act(() => result.current.carregarXmlEJson(xml, 'Modelo B.xml'));
+
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.currentTemplate.id).toBe(idPrimeiro);
+    expect(result.current.xmlName).toBe('Modelo B.xml');
+    expect(storage.saveFormDataForTemplate).toHaveBeenLastCalledWith(idPrimeiro, expect.any(Object));
+  });
+
+  it('mantém o id ao salvar o XML editado (aplicarNovoXmlEJson)', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo.xml'));
+    const id = result.current.currentTemplate.id;
+
+    const editado = documento('Dois');
+    act(() => result.current.aplicarNovoXmlEJson(editado, {}, 'Modelo.xml'));
+
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.currentTemplate.id).toBe(id);
+    expect(result.current.rawXml).toBe(editado);
+    expect(result.current.customTemplates[0].xml).toBe(editado);
+    expect(storage.setLastTemplateId).toHaveBeenLastCalledWith(id);
+  });
+
+  it('dois arquivos homônimos com conteúdos diferentes são modelos distintos', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo.xml'));
+    act(() => result.current.carregarXmlEJson(documento('Dois'), 'Modelo.xml'));
+
+    expect(result.current.customTemplates).toHaveLength(2);
+    expect(new Set(result.current.customTemplates.map(t => t.id)).size).toBe(2);
+  });
+
+  it('adicionarTemplateSilencioso também deduplica por conteúdo, não por nome', () => {
+    const { result } = renderEngine();
+    const xml = documento('Extra');
+
+    act(() => result.current.adicionarTemplateSilencioso('Extra.xml', xml));
+    act(() => result.current.adicionarTemplateSilencioso('Extra Renomeado.xml', xml));
+
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.customTemplates[0].nome).toBe('Extra Renomeado.xml');
+  });
+});
+
+describe('useDocumentEngine — modelo particionado', () => {
+  it('guarda as partes junto do XML unificado e as descarta quando o texto vira documento único', () => {
+    const { result } = renderEngine();
+    const partes = [
+      { nome: 'Parte 1.xml', xml: documento('Um'), index: 1 },
+      { nome: 'Parte 2.xml', xml: documento('Dois'), index: 2 },
+    ];
+    const unificado = concatenarXmlsParticionados(partes);
+
+    act(() => result.current.carregarXmlEJson(unificado, 'Partes.xml', undefined, partes));
+
+    expect(result.current.xmlParts).toHaveLength(2);
+    expect(result.current.rawXml).toBe(unificado);
+    expect(result.current.currentTemplate.xmlParts).toHaveLength(2);
+
+    // edição lado a lado salva o documento unificado: as partes velhas saem de cena
+    const editado = documento('Um e dois editados');
+    act(() => result.current.aplicarNovoXmlEJson(editado, {}, 'Partes.xml', []));
+
+    expect(result.current.rawXml).toBe(editado);
+    expect(result.current.xmlParts).toBeNull();
+    expect(result.current.customTemplates[0].xmlParts).toBeUndefined();
+    expect(result.current.customTemplates[0].xml).toBe(editado);
+  });
+});
+
+describe('useDocumentEngine — exclusão de modelo', () => {
+  it('apaga XML + dados + histórico JSON do modelo e não deixa template ativo órfão', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
+    const alvo = result.current.customTemplates[0] as TemplateItem;
+
+    act(() => result.current.handleRemoveCustomTemplate(alvo, true, true));
+
+    expect(storage.clearFormDataForTemplate).toHaveBeenCalledWith(alvo.id);
+    expect(storage.removeJsonHistory).toHaveBeenCalledWith(alvo.nome);
+    expect(result.current.customTemplates).toHaveLength(0);
+    // volta para um modelo válido em vez de apontar para o que foi apagado
+    expect(result.current.currentTemplate.id).toBe(DEFAULT_TEMPLATES[0].id);
+  });
+
+  it('"apagar modelo" mantém os dados preenchidos (não limpa o registro por id)', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
+    const alvo = result.current.customTemplates[0] as TemplateItem;
+    storage.clearFormDataForTemplate.mockClear();
+
+    act(() => result.current.handleRemoveCustomTemplate(alvo, true, false));
+
+    expect(storage.clearFormDataForTemplate).not.toHaveBeenCalled();
+    expect(result.current.customTemplates).toHaveLength(0);
+  });
+
+  it('"apagar dados" mantém o modelo na lista e zera o JSON dele', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
+    const alvo = result.current.customTemplates[0] as TemplateItem;
+
+    act(() => result.current.handleRemoveCustomTemplate(alvo, false, true));
+
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.customTemplates[0].id).toBe(alvo.id);
+    expect(result.current.customTemplates[0].json).toBeUndefined();
+  });
+});
+
+describe('useDocumentEngine — falha de gravação dos dados', () => {
+  it('avisa por toast de erro quando o LocalStorage recusa o preenchimento', () => {
+    const { result, showToast } = renderEngine();
+    storage.saveFormDataForTemplate.mockReturnValue(false);
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
+
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('NÃO foi salvo'), 'erro');
+  });
+
+  it('não avisa erro quando a gravação funciona', () => {
+    const { result, showToast } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
+
+    const chamadasComErro = showToast.mock.calls.filter(c => c[1] === 'erro');
+    expect(chamadasComErro).toHaveLength(0);
+  });
+});

@@ -60,6 +60,9 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
   const valorTempRef = React.useRef(valorTemp);
   valorTempRef.current = valorTemp;
   const clickTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Guarda de commit único por sessão de edição: evita que o clique-fora e o
+  // blur do input gravem a mesma edição duas vezes (entrada duplicada no Ctrl+Z).
+  const jaCommitadoRef = React.useRef(false);
 
   const tipoMascara = (campo?.tipoInput || filtro || '').toLowerCase();
   const isMasked = ['moeda', 'cpf', 'cnpj', 'cep', 'telefone'].includes(tipoMascara);
@@ -83,17 +86,41 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
     };
   }, []);
 
-  // Clicar fora confirma e salva automaticamente a alteração
+  // Grava um valor direto (radio/checkbox/select/date) respeitando a guarda de
+  // commit único. Só a primeira gravação da sessão é efetivada.
+  const commitarValor = React.useCallback(
+    (val: ValorCampo) => {
+      if (jaCommitadoRef.current) return;
+      jaCommitadoRef.current = true;
+      onUpdateField(id, val, 'inline');
+    },
+    [id, onUpdateField]
+  );
+
+  // Caminho único de commit (blur, Enter e clique-fora). Lê o valor final do
+  // ref (atualizado a cada render) para não gravar valor defasado.
+  const salvar = React.useCallback(() => {
+    const valFinal = isMasked
+      ? normalizarValorCampo(valorTempRef.current, tipoMascara)
+      : valorTempRef.current;
+    commitarValor(valFinal);
+    setEditando(false);
+  }, [commitarValor, isMasked, tipoMascara]);
+
+  const cancelar = () => {
+    setValorTemp(valorBruto ?? '');
+    valorTempRef.current = valorBruto ?? '';
+    setEditando(false);
+  };
+
+  // Clicar fora confirma e salva automaticamente a alteração — mesma rota do
+  // blur (`salvar`), protegida pela guarda de commit único.
   React.useEffect(() => {
     if (!editando) return;
 
     const handlePointerDownOutside = (e: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        const valFinal = isMasked
-          ? normalizarValorCampo(valorTempRef.current, tipoMascara)
-          : valorTempRef.current;
-        onUpdateField(id, valFinal, 'inline');
-        setEditando(false);
+        salvar();
       }
     };
 
@@ -103,20 +130,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       document.removeEventListener('mousedown', handlePointerDownOutside, true);
       document.removeEventListener('touchstart', handlePointerDownOutside, true);
     };
-  }, [editando, id, isMasked, tipoMascara, onUpdateField]);
-
-  const salvar = () => {
-    const valFinal = isMasked
-      ? normalizarValorCampo(valorTempRef.current, tipoMascara)
-      : valorTempRef.current;
-    onUpdateField(id, valFinal, 'inline');
-    setEditando(false);
-  };
-
-  const cancelar = () => {
-    setValorTemp(valorBruto ?? '');
-    setEditando(false);
-  };
+  }, [editando, salvar]);
 
   const handleClick = (e: React.MouseEvent) => {
     const selection = window.getSelection();
@@ -146,6 +160,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       const valInicial = isMasked
         ? exibirValorComMascara(valorBruto ?? '', tipoMascara)
         : valorBruto ?? '';
+      jaCommitadoRef.current = false;
       setValorTemp(valInicial);
       setEditando(true);
     }
@@ -180,8 +195,11 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
                   value={val}
                   checked={isChecked}
                   onChange={() => {
+                    // Radio grava no change e fecha o editor: sem gravar de novo
+                    // no fechamento (clique-fora/blur).
                     setValorTemp(val);
-                    onUpdateField(id, val, 'inline');
+                    commitarValor(val);
+                    setEditando(false);
                   }}
                   className="w-3.5 h-3.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                 />
@@ -207,9 +225,11 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
               type="checkbox"
               checked={isChecked}
               onChange={e => {
+                // Checkbox grava no change e fecha o editor (commit único).
                 const checked = e.target.checked;
                 setValorTemp(checked);
-                onUpdateField(id, checked, 'inline');
+                commitarValor(checked);
+                setEditando(false);
               }}
               className="w-3.5 h-3.5 text-blue-600 rounded cursor-pointer"
             />
@@ -285,9 +305,10 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
               } catch {}
             }}
             onChange={e => {
+              // Data grava no change e fecha (commit único) — o blur seguinte é no-op.
               const novoVal = e.target.value;
               setValorTemp(novoVal);
-              onUpdateField(id, novoVal, 'inline');
+              commitarValor(novoVal);
               setEditando(false);
             }}
             onBlur={salvar}
@@ -312,9 +333,10 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
             value={String(valorTemp)}
             autoFocus
             onChange={e => {
+              // Select grava no change e fecha (commit único) — o blur seguinte é no-op.
               const novoVal = e.target.value;
               setValorTemp(novoVal);
-              onUpdateField(id, novoVal, 'inline');
+              commitarValor(novoVal);
               setEditando(false);
             }}
             onBlur={salvar}

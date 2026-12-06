@@ -41,7 +41,12 @@ export interface ModelModalProps {
   onUpdateMultipleFields?: (novosDados: DadosDocumento) => void;
   onApplyXml?: (novoXml: string, novoNome?: string) => void;
   onApplyAll?: (novoXml: string, novosDados: DadosDocumento, novoNome?: string, novasPartes?: XmlPart[]) => void;
-  onStartSideBySide?: (xmlContent: string) => void;
+  /**
+   * Abre a edição lado a lado. Em modelo particionado o conteúdo enviado é o XML
+   * UNIFICADO (`concatenarXmlsParticionados`) e as partes vão junto, para o App saber
+   * que o documento veio fragmentado e salvar as partes coerentes com o texto editado.
+   */
+  onStartSideBySide?: (xmlContent: string, partes?: XmlPart[]) => void;
   /** Mesma edição lado a lado, aplicada ao JSON de dados em vez do XML do modelo. */
   onStartSideBySideJson?: (jsonContent: string) => void;
   /** Aba ativa controlada pelo App (dono da preferência); sem ela o modal usa estado local. */
@@ -99,6 +104,23 @@ export const ModelModal: React.FC<ModelModalProps> = ({
   const [erroSintaxeXml, setErroSintaxeXml] = React.useState<string | null>(null);
   const [sucessoXml, setSucessoXml] = React.useState(false);
 
+  // Timers curtos ("Copiado!", "Salvo!"): guardados para serem cancelados no desmonte.
+  const timersRef = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  const agendar = React.useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      timersRef.current = timersRef.current.filter(t => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+    };
+  }, []);
+
   const campos = modelo?.formulario?.campos || {};
   const dados = modelo?.dados || {};
   const chaves = Object.keys(campos);
@@ -108,7 +130,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
     dados,
   };
 
-  // Inicializa quando o modal abre ou os dados mudam
+  // Inicializa quando o modal abre e limpa o estado transitório ao fechar
   React.useEffect(() => {
     if (isOpen) {
       const formattedJson = JSON.stringify(payloadDados, null, 2);
@@ -129,7 +151,16 @@ export const ModelModal: React.FC<ModelModalProps> = ({
       setErroSintaxeXml(null);
       setIsEditingJson(false);
       setIsEditingXmlName(false);
+      return;
     }
+
+    // Fechado: busca, filtro e os avisos de sucesso não devem sobreviver à próxima
+    // abertura (o modal continua montado, só deixa de renderizar).
+    setBusca('');
+    setFiltroStatus('todos');
+    setSucessoJson(false);
+    setSucessoXml(false);
+    setCopiado(false);
   }, [isOpen, rawXml, xmlParts, xmlName]);
 
   React.useEffect(() => {
@@ -175,7 +206,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
   const copiarConteudo = (texto: string) => {
     navigator.clipboard.writeText(texto).then(() => {
       setCopiado(true);
-      setTimeout(() => setCopiado(false), 2000);
+      agendar(() => setCopiado(false), 2000);
     });
   };
 
@@ -237,9 +268,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
     }
 
     setSucessoJson(true);
-    setTimeout(() => {
-      setSucessoJson(false);
-    }, 1000);
+    agendar(() => setSucessoJson(false), 1000);
   };
 
   // Validação XML
@@ -349,9 +378,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
     }
 
     setSucessoXml(true);
-    setTimeout(() => {
-      setSucessoXml(false);
-    }, 1000);
+    agendar(() => setSucessoXml(false), 1000);
   };
 
   const handleJsonKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -368,7 +395,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
       const newVal = val.substring(0, start) + '  ' + val.substring(end);
       setJsonCode(newVal);
       validarJson(newVal);
-      setTimeout(() => {
+      agendar(() => {
         target.selectionStart = target.selectionEnd = start + 2;
       }, 0);
     }
@@ -388,7 +415,7 @@ export const ModelModal: React.FC<ModelModalProps> = ({
       const newVal = val.substring(0, start) + '  ' + val.substring(end);
       setXmlCode(newVal);
       validarXml(newVal);
-      setTimeout(() => {
+      agendar(() => {
         target.selectionStart = target.selectionEnd = start + 2;
       }, 0);
     }
@@ -812,7 +839,14 @@ export const ModelModal: React.FC<ModelModalProps> = ({
                         onChange={e => setEditXmlName(e.target.value)}
                         onBlur={() => setIsEditingXmlName(false)}
                         onKeyDown={e => {
-                          if (e.key === 'Enter' || e.key === 'Escape') setIsEditingXmlName(false);
+                          if (e.key === 'Enter') {
+                            setIsEditingXmlName(false);
+                          } else if (e.key === 'Escape') {
+                            // Esc aqui só cancela a renomeação: sem stopPropagation o
+                            // atalho global (window) fechava o modal inteiro.
+                            e.stopPropagation();
+                            setIsEditingXmlName(false);
+                          }
                         }}
                       />
                     ) : (
@@ -899,7 +933,20 @@ export const ModelModal: React.FC<ModelModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              onStartSideBySide(xmlCode);
+                              // Modelo particionado: leva o documento UNIFICADO para o
+                              // editor lateral (todas as partes). Enviar só `parts[0]`
+                              // fazia a edição acontecer sobre um fragmento do modelo.
+                              const partesAtuais = [...localParts];
+                              if (partesAtuais.length > 0 && partesAtuais[selectedPartIndex]) {
+                                partesAtuais[selectedPartIndex] = {
+                                  ...partesAtuais[selectedPartIndex],
+                                  xml: xmlCode,
+                                };
+                              }
+                              const xmlCompleto = partesAtuais.length > 0
+                                ? concatenarXmlsParticionados(partesAtuais)
+                                : xmlCode;
+                              onStartSideBySide(xmlCompleto, partesAtuais.length > 0 ? partesAtuais : undefined);
                               onClose();
                             }}
                             className="flex items-center gap-1 text-xs px-2.5 py-1 bg-purple-600/20 text-purple-300 border border-purple-500/50 rounded hover:bg-purple-600/30 transition"

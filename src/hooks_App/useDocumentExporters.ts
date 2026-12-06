@@ -41,6 +41,27 @@ export function useDocumentExporters({
 }: UseDocumentExportersProps) {
   const [copiado, setCopiado] = React.useState<boolean>(false);
 
+  // Timer do "Copiado!" — guardado para não sobreviver ao componente (setState em
+  // componente desmontado é no-op, mas o timer segue rodando e segura o closure).
+  const copiadoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const agendarFimDoAviso = React.useCallback(() => {
+    if (copiadoTimerRef.current) clearTimeout(copiadoTimerRef.current);
+    copiadoTimerRef.current = setTimeout(() => {
+      copiadoTimerRef.current = null;
+      setCopiado(false);
+    }, 2500);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (copiadoTimerRef.current) {
+        clearTimeout(copiadoTimerRef.current);
+        copiadoTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Exportar Word (.docx)
   const handleExportWord = React.useCallback(async () => {
     const docElement = document.getElementById('documento-visualizado') as HTMLElement | null;
@@ -108,7 +129,7 @@ export function useDocumentExporters({
       await navigator.clipboard.writeText(text);
       setCopiado(true);
       showToast('Texto do documento copiado para a área de transferência!');
-      setTimeout(() => setCopiado(false), 2500);
+      agendarFimDoAviso();
     } catch {
       const textarea = document.createElement('textarea');
       textarea.value = text;
@@ -118,9 +139,9 @@ export function useDocumentExporters({
       document.body.removeChild(textarea);
       setCopiado(true);
       showToast('Texto copiado com sucesso!');
-      setTimeout(() => setCopiado(false), 2500);
+      agendarFimDoAviso();
     }
-  }, [showToast]);
+  }, [showToast, agendarFimDoAviso]);
 
   return {
     copiado,

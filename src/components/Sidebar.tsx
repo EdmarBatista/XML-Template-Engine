@@ -160,7 +160,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setBusca('');
     }
 
-    setTimeout(() => {
+    // Timers guardados: sem cleanup, cada troca de campo agendava rolagem/animação órfã
+    // que podia rodar depois do desmonte ou sobre um container já substituído.
+    let animacaoTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const rolagemTimer = setTimeout(() => {
       const container = document.getElementById(`campo-container-${targetId}`);
       if (container) {
         if (deslocarSidebar) {
@@ -170,9 +174,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         container.classList.remove('campo-foco-animado');
         void container.offsetWidth;
         container.classList.add('campo-foco-animado');
-        setTimeout(() => container.classList.remove('campo-foco-animado'), 7100);
+        animacaoTimer = setTimeout(() => {
+          animacaoTimer = null;
+          container.classList.remove('campo-foco-animado');
+        }, 7100);
       }
     }, 100);
+
+    return () => {
+      clearTimeout(rolagemTimer);
+      if (animacaoTimer) clearTimeout(animacaoTimer);
+    };
   }, [campoFocadoSidebar, grupos, deslocarSidebar]);
 
   const toggleGrupo = (idx: number) => {

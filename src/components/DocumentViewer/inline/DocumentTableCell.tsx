@@ -74,6 +74,10 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
   const containerRef = React.useRef<HTMLTableCellElement>(null);
   const valorTempRef = React.useRef(valorTemp);
   valorTempRef.current = valorTemp;
+  const clickTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Guarda de commit único por sessão de edição: evita que o clique-fora e o
+  // blur do input gravem a mesma edição duas vezes (entrada duplicada no Ctrl+Z).
+  const jaCommitadoRef = React.useRef(false);
 
   const isEditable =
     !isHeader &&
@@ -110,6 +114,16 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
     }
   }, [editando]);
 
+  // Limpa o timer de clique único no unmount (evita foco disparado após remoção).
+  React.useEffect(() => {
+    return () => {
+      if (clickTimerRef.current) {
+        clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const aplicarValorNaTabela = React.useCallback((valFinal: ValorCampo) => {
     if (!listaNome || rowIndex === undefined || !colKey || !onUpdateField) return;
     const listaAtual = Array.isArray(dadosTabela) ? [...dadosTabela] : [];
@@ -123,6 +137,12 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
   }, [listaNome, rowIndex, colKey, onUpdateField, dadosTabela]);
 
   const salvar = React.useCallback(() => {
+    if (jaCommitadoRef.current) {
+      setEditando(false);
+      return;
+    }
+    jaCommitadoRef.current = true;
+
     if (!isEditable) {
       setEditando(false);
       return;
@@ -162,15 +182,21 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
   }, [editando, salvar]);
 
   const salvarValorDireto = (val: ValorCampo) => {
+    if (jaCommitadoRef.current) {
+      setEditando(false);
+      return;
+    }
+    jaCommitadoRef.current = true;
     aplicarValorNaTabela(val);
     setEditando(false);
   };
 
   const cancelar = () => {
+    // Restaura o valor original (bruto) para não gravar resíduo em um novo commit.
+    setValorTemp(valorBruto ?? '');
+    valorTempRef.current = valorBruto ?? '';
     setEditando(false);
   };
-
-  const clickTimerRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const focoId = listaNome || conditionalFocusVar;
 
@@ -211,6 +237,7 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
           initialVal = exibirValorComMascara(initialVal, maskName);
         }
       }
+      jaCommitadoRef.current = false;
       setValorTemp(initialVal);
       setEditando(true);
     }
@@ -315,8 +342,9 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
                       value={opt}
                       checked={isChecked}
                       onChange={() => {
+                        // Radio grava no change e fecha o editor (commit único).
                         setValorTemp(opt);
-                        aplicarValorNaTabela(opt);
+                        salvarValorDireto(opt);
                       }}
                       className="w-3.5 h-3.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     />
@@ -336,9 +364,10 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
                   type="checkbox"
                   checked={Boolean(valorTemp)}
                   onChange={e => {
+                    // Checkbox grava no change e fecha o editor (commit único).
                     const checked = e.target.checked;
                     setValorTemp(checked);
-                    aplicarValorNaTabela(checked);
+                    salvarValorDireto(checked);
                   }}
                   className="w-3.5 h-3.5 text-blue-600 rounded cursor-pointer"
                 />

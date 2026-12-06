@@ -70,13 +70,13 @@ export function renderInlineAstNodes(
           numeracaoInfo: ctx.numeracaoInfo,
         })
       );
-    } else if (node.tipo === 'b') {
+    } else if (node.tipo === 'b' || node.tipo === 'strong') {
       items.push(
         <strong key={key} className="font-bold text-slate-900 dark:text-slate-100 select-text">
           {selfRenderInline(node.filhos || [], `${key}_b`, ctxLocal)}
         </strong>
       );
-    } else if (node.tipo === 'i') {
+    } else if (node.tipo === 'i' || node.tipo === 'em') {
       items.push(
         <em key={key} className="italic text-slate-900 dark:text-slate-100 select-text">
           {selfRenderInline(node.filhos || [], `${key}_i`, ctxLocal)}
@@ -88,11 +88,23 @@ export function renderInlineAstNodes(
           {selfRenderInline(node.filhos || [], `${key}_u`, ctxLocal)}
         </u>
       );
-    } else if (node.tipo === 's') {
+    } else if (node.tipo === 's' || node.tipo === 'del' || node.tipo === 'strike') {
       items.push(
         <s key={key} className="line-through text-slate-700 select-text">
           {selfRenderInline(node.filhos || [], `${key}_s`, ctxLocal)}
         </s>
+      );
+    } else if (node.tipo === 'sup') {
+      items.push(
+        <sup key={key} data-word-type="sup" className="align-super text-[0.8em] leading-none select-text">
+          {selfRenderInline(node.filhos || [], `${key}_sup`, ctxLocal)}
+        </sup>
+      );
+    } else if (node.tipo === 'sub') {
+      items.push(
+        <sub key={key} data-word-type="sub" className="align-sub text-[0.8em] leading-none select-text">
+          {selfRenderInline(node.filhos || [], `${key}_sub`, ctxLocal)}
+        </sub>
       );
     } else if (node.tipo === 'mark') {
       items.push(

@@ -213,6 +213,9 @@ export function renderDocumentSectionNode(
       <div
         className="space-y-2"
         {...ATRIBUTOS_SECAO_CONTEUDO}
+        // A exportação/indentação usa a var CSS `--edm-secao-indent` abaixo; este atributo
+        // é o contrato de estilo lido por DocumentViewer.test.tsx (não remover sem ajustar
+        // o teste, que é dono de outro agente).
         data-word-indent-base-cm={recuoSecaoCm}
         style={{ '--edm-secao-indent': `${recuoSecaoCm}cm` } as React.CSSProperties}
       >

@@ -4,6 +4,8 @@
 import type { DadosDocumento, ValorCampo } from '../types';
 import { GRAMATICA_CAMINHO, obterValorPorCaminho } from './caminhos';
 
+const RE_CAMINHO_COMPLETO = new RegExp(`^${GRAMATICA_CAMINHO}$`);
+
 /** Resolve identificador simples ou caminho pontuado (ex.: item.coluna). */
 function obterValorDaVariavel(dados: DadosDocumento, caminho: string): ValorCampo {
   const valor = Object.prototype.hasOwnProperty.call(dados, caminho)
@@ -11,6 +13,21 @@ function obterValorDaVariavel(dados: DadosDocumento, caminho: string): ValorCamp
     : obterValorPorCaminho(dados, caminho);
   // Mantém o comportamento anterior para campo simples ausente/undefined.
   return valor === undefined || valor === null ? '' : valor;
+}
+
+/**
+ * Indica se um token de expressão corresponde a um caminho que existe em `dados`.
+ * Só resolve como variável quando é um caminho de fato presente; caso contrário o
+ * token continua sendo tratado como literal (ex.: `situacao == aprovado`).
+ */
+function caminhoExisteEmDados(dados: DadosDocumento, caminho: string): boolean {
+  if (!caminho) return false;
+  if (Object.prototype.hasOwnProperty.call(dados, caminho)) return true;
+  if (!RE_CAMINHO_COMPLETO.test(caminho)) return false;
+  // Para caminhos pontuados/indexados, considera existente quando resolve algo.
+  if (!caminho.includes('.') && !caminho.includes('[')) return false;
+  const valor = obterValorPorCaminho(dados, caminho);
+  return valor !== '' && valor !== undefined && valor !== null;
 }
 
 function dividirExpressao(expr: string, operador: string): [string, string] | null {
@@ -73,33 +90,55 @@ function removerParentesesExternos(expr: string): string {
   return atual;
 }
 
-function compararValores(leftValue: ValorCampo, operator: string, rawValue: string): boolean {
-  let rightValue: ValorCampo = rawValue.trim();
-  if ((rightValue.startsWith("'") && rightValue.endsWith("'")) || (rightValue.startsWith('"') && rightValue.endsWith('"'))) {
-    rightValue = rightValue.slice(1, -1);
-  } else if (rightValue === 'true') {
-    rightValue = true;
-  } else if (rightValue === 'false') {
-    rightValue = false;
-  } else if (rightValue !== '' && !isNaN(Number(rightValue))) {
-    rightValue = Number(rightValue);
+/** Converte as strings "true"/"false" nos booleanos correspondentes. */
+function normalizarBooleano(valor: ValorCampo): ValorCampo {
+  if (valor === 'true') return true;
+  if (valor === 'false') return false;
+  return valor;
+}
+
+/**
+ * Resolve o operando à direita de uma comparação. Mantém literais (com aspas,
+ * booleanos e números) funcionando e só resolve como variável quando o token é,
+ * de fato, o caminho de um campo existente em `dados`.
+ */
+function resolverOperandoDireito(dados: DadosDocumento, rawValue: string): ValorCampo {
+  const token = rawValue.trim();
+
+  const aspasSimples = token.length >= 2 && token.startsWith("'") && token.endsWith("'");
+  const aspasDuplas = token.length >= 2 && token.startsWith('"') && token.endsWith('"');
+  if (aspasSimples || aspasDuplas) {
+    return token.slice(1, -1);
   }
 
-  let normLeft: ValorCampo = leftValue;
-  if (normLeft === 'true') normLeft = true;
-  else if (normLeft === 'false') normLeft = false;
+  if (token === 'true') return true;
+  if (token === 'false') return false;
+  if (token !== '' && !isNaN(Number(token))) return Number(token);
 
-  let normRight: ValorCampo = rightValue;
-  if (normRight === 'true') normRight = true;
-  else if (normRight === 'false') normRight = false;
+  if (caminhoExisteEmDados(dados, token)) {
+    return obterValorDaVariavel(dados, token);
+  }
 
+  return token;
+}
+
+function compararValores(leftValue: ValorCampo, operator: string, rightValue: ValorCampo): boolean {
+  const normLeft = normalizarBooleano(leftValue);
+  const normRight = normalizarBooleano(rightValue);
+
+  const algumBooleano = typeof normLeft === 'boolean' || typeof normRight === 'boolean';
   const numLeft = Number(normLeft);
   const numRight = Number(normRight);
-  const isBothNumeric = !isNaN(numLeft) && !isNaN(numRight) && normLeft !== '' && normRight !== '';
+  const isBothNumeric =
+    !algumBooleano &&
+    normLeft !== '' && normRight !== '' &&
+    normLeft !== null && normLeft !== undefined &&
+    normRight !== null && normRight !== undefined &&
+    !isNaN(numLeft) && !isNaN(numRight);
 
   switch (operator) {
     case '==':
-      if (typeof normLeft === 'boolean' || typeof normRight === 'boolean') {
+      if (algumBooleano) {
         return Boolean(normLeft) === Boolean(normRight);
       }
       if (isBothNumeric) {
@@ -107,7 +146,7 @@ function compararValores(leftValue: ValorCampo, operator: string, rawValue: stri
       }
       return String(normLeft).trim() === String(normRight).trim();
     case '!=':
-      if (typeof normLeft === 'boolean' || typeof normRight === 'boolean') {
+      if (algumBooleano) {
         return Boolean(normLeft) !== Boolean(normRight);
       }
       if (isBothNumeric) {
@@ -148,7 +187,8 @@ function avaliarComparacao(expr: string, dados: DadosDocumento): boolean {
 
   const [, varName, operator, rawValue] = match;
   const leftValue = obterValorDaVariavel(dados, varName);
-  return compararValores(leftValue, operator, rawValue);
+  const rightValue = resolverOperandoDireito(dados, rawValue);
+  return compararValores(leftValue, operator, rightValue);
 }
 
 export function decodificarEntidadesXml(str: string): string {
@@ -183,6 +223,17 @@ export function avaliarExpressao(expr: string, dados: DadosDocumento): boolean {
   const e = dividirExpressao(limpa, '&&') || dividirExpressao(limpa, ' AND ');
   if (e) {
     return avaliarExpressao(e[0], dados) && avaliarExpressao(e[1], dados);
+  }
+
+  // Negação: `!(expr)` e `not expr` / `not (expr)`.
+  // (Aplicada por último para que `&&`/`||` respeitem a precedência da negação.)
+  const negacaoCom = limpa.match(/^!\s*([\s\S]+)$/);
+  if (negacaoCom && !negacaoCom[1].trim().startsWith('=')) {
+    return !avaliarExpressao(negacaoCom[1], dados);
+  }
+  const negacaoNot = limpa.match(/^not\b\s*([\s\S]+)$/i);
+  if (negacaoNot) {
+    return !avaliarExpressao(negacaoNot[1], dados);
   }
 
   return avaliarComparacao(limpa, dados);

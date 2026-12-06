@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DocumentTableCell } from './DocumentTableCell';
 
@@ -114,5 +114,239 @@ describe('DocumentTableCell — edição inline de horário', () => {
       [{ hora: '08:45' }],
       'inline'
     );
+  });
+});
+
+/**
+ * Regressão do commit duplicado: clique-fora (mousedown/touchstart) grava e o
+ * blur do input gravava de novo, gerando DUAS entradas no histórico (Ctrl+Z).
+ * A guarda `jaCommitadoRef` garante UMA gravação por sessão. Os eventos são
+ * disparados dentro de um único `act` para reproduzir o navegador real, onde
+ * mousedown e blur ocorrem antes do React re-renderizar/fechar o editor.
+ */
+describe('DocumentTableCell — commit único (não duplica histórico)', () => {
+  const renderCelulaTexto = (onUpdateField: (id: string, v: unknown, o?: string) => void) =>
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <DocumentTableCell
+              valorBruto="antigo"
+              listaNome="itens"
+              rowIndex={0}
+              colKey="descricao"
+              colMeta={{ id: 'descricao', label: 'Descrição', tipo: 'texto' }}
+              onUpdateField={onUpdateField as never}
+              edicaoInline
+            >
+              <span>antigo</span>
+            </DocumentTableCell>
+          </tr>
+        </tbody>
+      </table>
+    );
+
+  it('digitar + clique-fora + blur grava uma única vez (com o valor final)', () => {
+    const onUpdateField = vi.fn();
+    const { container } = renderCelulaTexto(onUpdateField);
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const input = container.querySelector<HTMLInputElement>('td input')!;
+    fireEvent.change(input, { target: { value: 'novo' } });
+
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ descricao: 'novo' }], 'inline');
+  });
+
+  it('blur seguido de clique-fora não regrava', () => {
+    const onUpdateField = vi.fn();
+    const { container } = renderCelulaTexto(onUpdateField);
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const input = container.querySelector<HTMLInputElement>('td input')!;
+    fireEvent.change(input, { target: { value: 'novo' } });
+
+    fireEvent.blur(input);
+    fireEvent.mouseDown(document.body);
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ descricao: 'novo' }], 'inline');
+  });
+
+  // Prova de não-vacuidade: cada evento de clique-fora, sozinho, dispara um
+  // commit. Sem a guarda, mousedown + touchstart no mesmo clique gravaria 2x.
+  it('clique-fora via mousedown (sem blur) salva uma vez', () => {
+    const onUpdateField = vi.fn();
+    const { container } = renderCelulaTexto(onUpdateField);
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const input = container.querySelector<HTMLInputElement>('td input')!;
+    fireEvent.change(input, { target: { value: 'novo' } });
+
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ descricao: 'novo' }], 'inline');
+  });
+
+  it('clique-fora via touchstart (sem blur) salva uma vez', () => {
+    const onUpdateField = vi.fn();
+    const { container } = renderCelulaTexto(onUpdateField);
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const input = container.querySelector<HTMLInputElement>('td input')!;
+    fireEvent.change(input, { target: { value: 'novo' } });
+
+    act(() => {
+      document.body.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    });
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ descricao: 'novo' }], 'inline');
+  });
+
+  it('radio grava no change, fecha e não regrava ao fechar', () => {
+    const onUpdateField = vi.fn();
+    const { container } = render(
+      <table>
+        <tbody>
+          <tr>
+            <DocumentTableCell
+              valorBruto="A"
+              listaNome="itens"
+              rowIndex={0}
+              colKey="opcao"
+              colMeta={{ id: 'opcao', label: 'Opção', tipo: 'radio', opcoes: ['A', 'B'] }}
+              onUpdateField={onUpdateField}
+              edicaoInline
+            />
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios.length).toBe(2);
+    const opcaoB = Array.from(radios).find(r => r.value === 'B')!;
+    fireEvent.click(opcaoB);
+
+    // O editor fecha no próprio change e o fechamento (clique-fora) não regrava.
+    expect(container.querySelector('input[type="radio"]')).toBeNull();
+    fireEvent.mouseDown(document.body);
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ opcao: 'B' }], 'inline');
+  });
+
+  it('checkbox grava no change, fecha e não regrava ao fechar', () => {
+    const onUpdateField = vi.fn();
+    const { container } = render(
+      <table>
+        <tbody>
+          <tr>
+            <DocumentTableCell
+              valorBruto={false}
+              listaNome="itens"
+              rowIndex={0}
+              colKey="ativo"
+              colMeta={{ id: 'ativo', label: 'Ativo', tipo: 'checkbox' }}
+              onUpdateField={onUpdateField}
+              edicaoInline
+            />
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    fireEvent.click(checkbox);
+
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    fireEvent.mouseDown(document.body);
+
+    expect(onUpdateField).toHaveBeenCalledTimes(1);
+    expect(onUpdateField).toHaveBeenCalledWith('itens', [{ ativo: true }], 'inline');
+  });
+});
+
+describe('DocumentTableCell — cancelar e limpeza de timer', () => {
+  it('Esc cancela: não grava e a edição seguinte parte do valor original', () => {
+    const onUpdateField = vi.fn();
+    const { container } = render(
+      <table>
+        <tbody>
+          <tr>
+            <DocumentTableCell
+              valorBruto="original"
+              listaNome="itens"
+              rowIndex={0}
+              colKey="descricao"
+              colMeta={{ id: 'descricao', label: 'Descrição', tipo: 'texto' }}
+              onUpdateField={onUpdateField}
+              edicaoInline
+            >
+              <span>original</span>
+            </DocumentTableCell>
+          </tr>
+        </tbody>
+      </table>
+    );
+
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const input = container.querySelector<HTMLInputElement>('td input')!;
+    fireEvent.change(input, { target: { value: 'descartado' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(onUpdateField).not.toHaveBeenCalled();
+    // Editor fechado; ao reabrir, o valor restaurado é o original (não o descartado).
+    expect(container.querySelector('td input')).toBeNull();
+    fireEvent.doubleClick(container.querySelector('td')!);
+    const reaberto = container.querySelector<HTMLInputElement>('td input')!;
+    expect(reaberto.value).toBe('original');
+  });
+
+  it('limpa o timer do clique único no unmount (não foca após remover)', () => {
+    vi.useFakeTimers();
+    try {
+      const onFocusField = vi.fn();
+      const { container, unmount } = render(
+        <table>
+          <tbody>
+            <tr>
+              <DocumentTableCell
+                valorBruto="x"
+                listaNome="itens"
+                rowIndex={0}
+                colKey="descricao"
+                colMeta={{ id: 'descricao', label: 'Descrição', tipo: 'texto' }}
+                onUpdateField={vi.fn()}
+                onFocusField={onFocusField}
+                edicaoInline
+              >
+                <span>x</span>
+              </DocumentTableCell>
+            </tr>
+          </tbody>
+        </table>
+      );
+
+      fireEvent.click(container.querySelector('td')!);
+      unmount();
+      vi.runAllTimers();
+
+      expect(onFocusField).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -19,8 +19,8 @@ const ALLOWED_TAGS = new Set([
   // Estrutura de Tabela no Conteúdo
   'cabecalho', 'celula', 'linhas', 'linha',
   
-  // Estilos Inline
-  'b', 'i', 'u', 's', 'mark', 'cor', 'a', 'br'
+  // Estilos Inline (inclui os aliases emitidos por paste/DOCX e sub/sobrescrito)
+  'b', 'strong', 'i', 'em', 'u', 's', 'del', 'strike', 'mark', 'cor', 'a', 'br', 'sup', 'sub'
 ]);
 
 export const xmlLinter = linter((view: EditorView): Diagnostic[] => {

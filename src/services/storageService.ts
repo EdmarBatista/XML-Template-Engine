@@ -160,14 +160,20 @@ export const StorageService = {
 
   /**
    * Salva os dados de preenchimento para um template específico no mapa persistido.
+   *
+   * Devolve `false` quando a escrita falha (cota estourada, modo privado, LocalStorage
+   * indisponível). Sem esse retorno o chamador não tinha como distinguir "salvou" de
+   * "engoliu o erro" e a interface anunciava sucesso sobre um preenchimento perdido.
    */
-  saveFormDataForTemplate(templateId: string, data: DadosDocumento): void {
+  saveFormDataForTemplate(templateId: string, data: DadosDocumento): boolean {
     try {
       const allData = this.loadFormData();
       allData[templateId] = data;
       localStorage.setItem(STORAGE_KEYS.SAVED_FORM_DATA, JSON.stringify(allData));
+      return true;
     } catch (e) {
       avisarFalhaDeArmazenamento('Erro ao salvar dados do formulário:', e);
+      return false;
     }
   },
 

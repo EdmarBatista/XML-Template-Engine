@@ -17,6 +17,24 @@ export interface BlockDispatcherContext extends InlineRenderContext {
   comentarios?: import('../../../types').WordComment[];
 }
 
+/**
+ * Tipos de nó que são renderizados em linha (dentro de um parágrafo), incluindo os
+ * aliases de formatação emitidos por paste/DOCX (strong, em, del, strike) e
+ * sub/sobrescrito. Sem isso, esses nós caíam no fluxo de blocos e o texto sumia.
+ */
+const TIPOS_INLINE = new Set<string>([
+  'texto',
+  'b', 'strong',
+  'i', 'em',
+  'u',
+  's', 'del', 'strike',
+  'mark',
+  'cor',
+  'a',
+  'br',
+  'sup', 'sub',
+]);
+
 export function renderDocumentAstBlocks(
   blocos: AstNode[],
   ctxNum: NumberingContext,
@@ -131,17 +149,7 @@ export function renderDocumentAstBlocks(
       }
     }
 
-    if (
-      node.tipo === 'texto' ||
-      node.tipo === 'b' ||
-      node.tipo === 'i' ||
-      node.tipo === 'u' ||
-      node.tipo === 's' ||
-      node.tipo === 'mark' ||
-      node.tipo === 'cor' ||
-      node.tipo === 'a' ||
-      node.tipo === 'br'
-    ) {
+    if (TIPOS_INLINE.has(node.tipo)) {
       inlineBuffer.push(node);
       return;
     }

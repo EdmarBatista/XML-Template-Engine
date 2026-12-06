@@ -135,7 +135,10 @@ export const DOCUMENT_THEME = {
       recuoEsquerdo: 0,
       espacoAntes: 2,
       espacoDepois: 4,
-      entreLinhas: 1.15,
+      // Entrelinha do CORPO (1,35), a mesma do PDF (typography.lineHeights.body).
+      // Antes era 1,15 (= lineHeights.table), o que fazia o Word sair mais
+      // apertado que a tela e o PDF. Células de tabela continuam em 1,15.
+      entreLinhas: 1.35,
       pagina: 'A4',
       margemSuperiorCm: 2.0,
       margemInferiorCm: 2.0,

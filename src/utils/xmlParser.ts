@@ -1,6 +1,25 @@
 import { AstNode, ColumnType, FieldMetadata, FieldOption, FormGroup, FormItem, FormStructure, IntermediateModel, TableColumnMetadata, XmlPart, DadosDocumento } from '../types';
 import { derivarIdDeColuna, rotuloGenericoDeColuna } from './colunasTabela';
 
+/**
+ * Aplica uma transformação somente às regiões de texto fora de CDATA e comentários.
+ * As regras de entidades não podem ser reescritas dentro de `<![CDATA[ ... ]]>` nem
+ * de `<!-- ... -->`, sob pena de alterar o conteúdo literal dessas seções.
+ */
+function aplicarForaDeCdataEComentarios(xml: string, fn: (trecho: string) => string): string {
+  const re = /<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g;
+  let resultado = '';
+  let ultimo = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(xml)) !== null) {
+    resultado += fn(xml.slice(ultimo, m.index));
+    resultado += m[0];
+    ultimo = m.index + m[0].length;
+  }
+  resultado += fn(xml.slice(ultimo));
+  return resultado;
+}
+
 export function sanitizarXmlParaParser(xmlString: string): string {
   let res = String(xmlString || '');
 
@@ -8,6 +27,7 @@ export function sanitizarXmlParaParser(xmlString: string): string {
   res = res.replace(/<\?xml[^>]*\?>/gi, '');
 
   // 2. Converte entidades HTML comuns para entidades XML válidas ou caracteres literais
+  //    (sem mexer no interior de CDATA/comentários).
   const htmlEntities: Record<string, string> = {
     '&nbsp;': '&#160;',
     '&copy;': '&#169;',
@@ -30,12 +50,19 @@ export function sanitizarXmlParaParser(xmlString: string): string {
     '&yen;': '¥',
     '&sect;': '§',
   };
-  for (const [entity, replacement] of Object.entries(htmlEntities)) {
-    res = res.replaceAll(entity, replacement);
-  }
+  res = aplicarForaDeCdataEComentarios(res, trecho => {
+    let t = trecho;
+    for (const [entity, replacement] of Object.entries(htmlEntities)) {
+      t = t.replaceAll(entity, replacement);
+    }
+    return t;
+  });
 
   // 3. Converte caracteres & soltos (que não formam entidades válidas) para &amp;
-  res = res.replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+  //    (sem mexer no interior de CDATA/comentários).
+  res = aplicarForaDeCdataEComentarios(res, trecho =>
+    trecho.replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
+  );
 
   // 4. Converte temporariamente caracteres como < e > dentro de expr="..." para &lt; e &gt;
   res = res.replace(/(\bexpr\s*=\s*)(["'])([\s\S]*?)\2/g, (match, prefix, quote, expr) => {
@@ -58,7 +85,20 @@ export function sanitizarXmlParaParser(xmlString: string): string {
 }
 
 const TEXT_NODE = 3;
+const CDATA_SECTION_NODE = 4;
 const ELEMENT_NODE = 1;
+
+/**
+ * Aliases de formatação inline que o WordPaste/DOCX emitem. São normalizados para
+ * a forma canônica do motor (strong→b, em→i, del/strike→s) já na montagem do AST,
+ * para que renderizador, exportadores e numeração usem sempre o mesmo vocabulário.
+ */
+const ALIASES_TAGS_INLINE: Record<string, string> = {
+  strong: 'b',
+  em: 'i',
+  del: 's',
+  strike: 's',
+};
 
 function reconstructXmlFromHtmlNode(node: Node): string {
   if (node.nodeType === TEXT_NODE) {
@@ -105,6 +145,31 @@ function getXmlParser(): DOMParser {
   throw new Error('DOMParser is not available');
 }
 
+/**
+ * Busca o primeiro elemento com a tag informada, sem considerar maiúsculas/minúsculas.
+ * Em documentos XML, `querySelector`/`getElementsByTagName` diferenciam caixa, então
+ * `<FORMULARIO>` não seria encontrado por `querySelector('formulario')`.
+ */
+function buscarPorTag(doc: Document, tag: string): Element | null {
+  const alvo = tag.toLowerCase();
+  const todos = doc.getElementsByTagName('*');
+  for (let i = 0; i < todos.length; i++) {
+    if (todos[i].tagName.toLowerCase() === alvo) return todos[i];
+  }
+  return null;
+}
+
+/** Retorna todos os elementos com a tag informada, sem diferenciar caixa. */
+function buscarTodosPorTag(doc: Document, tag: string): Element[] {
+  const alvo = tag.toLowerCase();
+  const todos = doc.getElementsByTagName('*');
+  const encontrados: Element[] = [];
+  for (let i = 0; i < todos.length; i++) {
+    if (todos[i].tagName.toLowerCase() === alvo) encontrados.push(todos[i]);
+  }
+  return encontrados;
+}
+
 export function parseXmlDocument(xmlString: string): Document {
   let xmlTratado = sanitizarXmlParaParser(xmlString || '');
 
@@ -118,7 +183,7 @@ export function parseXmlDocument(xmlString: string): Document {
 
     if (firstDocStart === -1) {
       // Não tem tag <documento> em lugar nenhum
-      if (xmlTratado.includes('<formulario>') || xmlTratado.includes('<conteudo>')) {
+      if (/<formulario\b/i.test(xmlTratado) || /<conteudo\b/i.test(xmlTratado)) {
         xmlTratado = `<documento>\n${xmlTratado}\n</documento>`;
       } else {
         xmlTratado = `<documento>\n  <conteudo>\n${xmlTratado}\n  </conteudo>\n</documento>`;
@@ -129,17 +194,19 @@ export function parseXmlDocument(xmlString: string): Document {
       const countEnds = (xmlTratado.match(/<\/documento>/gi) || []).length;
 
       if (countStarts > 1 || countEnds > 1) {
-        // Múltiplos blocos de <documento> concatenados (ex: multi-part colado ou anexado)
-        const formsMatch = xmlTratado.match(/<formulario>([\s\S]*?)<\/formulario>/gi) || [];
-        const contsMatch = xmlTratado.match(/<conteudo>([\s\S]*?)<\/conteudo>/gi) || [];
+        // Múltiplos blocos de <documento> concatenados (ex: multi-part colado ou anexado).
+        // Os regex aceitam atributos no <formulario>/<conteudo> (ex.: <formulario titulo="...">),
+        // senão os campos desses blocos seriam descartados na fusão.
+        const formsMatch = xmlTratado.match(/<formulario\b[^>]*>([\s\S]*?)<\/formulario>/gi) || [];
+        const contsMatch = xmlTratado.match(/<conteudo\b[^>]*>([\s\S]*?)<\/conteudo>/gi) || [];
 
         const mergedForms = formsMatch
-          .map(f => f.replace(/<\/?formulario>/gi, '').trim())
+          .map(f => f.replace(/<\/?formulario\b[^>]*>/gi, '').trim())
           .filter(Boolean)
           .join('\n\n');
 
         const mergedConts = contsMatch
-          .map(c => c.replace(/<\/?conteudo>/gi, '').trim())
+          .map(c => c.replace(/<\/?conteudo\b[^>]*>/gi, '').trim())
           .filter(Boolean)
           .join('\n\n');
 
@@ -208,6 +275,14 @@ export function extrairCampos(formularioNode: Element): FormStructure {
 
     const id = campoEl.getAttribute('id');
     if (!id) return null;
+
+    // Ids duplicados corrompiam o formulário silenciosamente (o último sobrescrevia
+    // o primeiro em `campos` e o campo aparecia duas vezes em grupos[].itens).
+    // Mantemos a primeira definição e avisamos.
+    if (campos[id]) {
+      console.warn(`[xmlParser] Campo com id duplicado "${id}" encontrado; mantendo a primeira definição.`);
+      return null;
+    }
 
     const label = campoEl.getAttribute('label') || campoEl.getAttribute('rotulo') || campoEl.getAttribute('titulo') || id;
     const descricao = campoEl.getAttribute('descricao') || '';
@@ -397,6 +472,30 @@ export function extrairCampos(formularioNode: Element): FormStructure {
     return null;
   };
 
+  // Coleta os itens de um <grupo>, fundindo grupos aninhados no grupo externo
+  // (antes, um <grupo> dentro de outro fazia os campos internos desaparecerem).
+  const coletarItensDoGrupo = (containerEl: Element, herdaExpr = ''): FormItem[] => {
+    const resultado: FormItem[] = [];
+    Array.from(containerEl.children).forEach(childEl => {
+      if (childEl.tagName.toLowerCase() === 'grupo') {
+        resultado.push(...coletarItensDoGrupo(childEl, herdaExpr));
+      } else {
+        const item = processarItemFormulario(childEl, herdaExpr);
+        if (item) resultado.push(item);
+      }
+    });
+    return resultado;
+  };
+
+  const registrarIdsDeItem = (it: FormItem | null, ids: string[]) => {
+    if (!it) return;
+    if (it.tipo === 'campo') {
+      if (!ids.includes(it.id)) ids.push(it.id);
+    } else if (it.tipo === 'if') {
+      it.itens.forEach(filho => registrarIdsDeItem(filho, ids));
+    }
+  };
+
   const orfaosIds: string[] = [];
   const orfaosItens: FormItem[] = [];
 
@@ -406,24 +505,9 @@ export function extrairCampos(formularioNode: Element): FormStructure {
     if (tag === 'grupo') {
       const titulo = el.getAttribute('titulo') || 'Grupo';
       const ids: string[] = [];
-      const itens: FormItem[] = [];
+      const itens = coletarItensDoGrupo(el);
 
-      Array.from(el.children).forEach(childEl => {
-        const item = processarItemFormulario(childEl);
-        if (!item) return;
-
-        const registrarIds = (it: FormItem | null) => {
-          if (!it) return;
-          if (it.tipo === 'campo') {
-            if (!ids.includes(it.id)) ids.push(it.id);
-          } else if (it.tipo === 'if') {
-            it.itens.forEach(registrarIds);
-          }
-        };
-
-        registrarIds(item);
-        itens.push(item);
-      });
+      itens.forEach(item => registrarIdsDeItem(item, ids));
 
       grupos.push({
         titulo,
@@ -434,15 +518,7 @@ export function extrairCampos(formularioNode: Element): FormStructure {
       // Processa itens fora de grupos
       const item = processarItemFormulario(el);
       if (item) {
-        const registrarIds = (it: FormItem | null) => {
-          if (!it) return;
-          if (it.tipo === 'campo') {
-            if (!orfaosIds.includes(it.id)) orfaosIds.push(it.id);
-          } else if (it.tipo === 'if') {
-            it.itens.forEach(registrarIds);
-          }
-        };
-        registrarIds(item);
+        registrarIdsDeItem(item, orfaosIds);
         orfaosItens.push(item);
       }
     }
@@ -460,7 +536,8 @@ export function extrairCampos(formularioNode: Element): FormStructure {
 }
 
 export function converterNoParaAst(node: Node): AstNode | null {
-  if (node.nodeType === TEXT_NODE) {
+  if (node.nodeType === TEXT_NODE || node.nodeType === CDATA_SECTION_NODE) {
+    // CDATA é tratado como texto puro (antes era descartado, perdendo o conteúdo).
     return { tipo: 'texto', texto: node.textContent || '' };
   }
 
@@ -478,8 +555,11 @@ export function converterNoParaAst(node: Node): AstNode | null {
     .map(converterNoParaAst)
     .filter((n): n is AstNode => n !== null);
 
+  const tagName = el.tagName.toLowerCase();
+  const tipo = ALIASES_TAGS_INLINE[tagName] || tagName;
+
   return {
-    tipo: el.tagName.toLowerCase(),
+    tipo,
     atributos,
     filhos,
   };
@@ -520,15 +600,18 @@ export function criarModeloIntermediario(
   xmlName = 'documento.xml',
   xmlParts?: XmlPart[]
 ): IntermediateModel {
-  const formularioNode = xmlDoc.querySelector('formulario');
-  let conteudoNode = xmlDoc.querySelector('conteudo');
+  // Busca case-insensitive: `<FORMULARIO>`/`<CONTEUDO>` em maiúsculas também valem.
+  const formularioNode = buscarPorTag(xmlDoc, 'formulario');
+  const conteudosNodes = buscarTodosPorTag(xmlDoc, 'conteudo');
 
-  // Se não tem tag <conteudo>, mas o documento tem nós que não são o formulário
-  if (!conteudoNode) {
+  // Pode haver mais de um <conteudo> no mesmo <documento>; todos são fundidos.
+  let nosDeConteudo: Element[] = conteudosNodes;
+
+  // Se não tem tag <conteudo>, mas o documento tem nós que não são o formulário.
+  if (nosDeConteudo.length === 0) {
     const docElement = xmlDoc.documentElement;
     if (docElement && docElement.tagName.toLowerCase() !== 'conteudo') {
-      // Se a própria raiz for outra tag (ou <documento> contendo seções diretamente)
-      conteudoNode = docElement;
+      nosDeConteudo = [docElement];
     }
   }
 
@@ -538,7 +621,7 @@ export function criarModeloIntermediario(
 
   const dados = construirEstadoInicial(formulario.campos);
 
-  const comentariosNode = xmlDoc.querySelector('comentarios');
+  const comentariosNode = buscarPorTag(xmlDoc, 'comentarios');
   const comentarios: import('../types').WordComment[] = [];
   if (comentariosNode) {
     const comentarioNodes = comentariosNode.querySelectorAll('comentario');
@@ -553,24 +636,31 @@ export function criarModeloIntermediario(
   }
 
   let conteudo: AstNode;
-  if (conteudoNode && conteudoNode.tagName.toLowerCase() === 'conteudo') {
-    const rawAst = converterConteudoParaAst(conteudoNode);
-    // Remove nós de texto puramente em branco na raiz do conteúdo
-    const filhosFiltrados = (rawAst.filhos || []).filter(
-      n => n.tipo !== 'texto' || (n.texto || '').trim().length > 0
-    );
-    conteudo = {
-      tipo: 'conteudo',
-      atributos: rawAst.atributos || {},
-      filhos: filhosFiltrados,
-    };
-  } else if (conteudoNode) {
-    const filhosFiltrados = Array.from(conteudoNode.childNodes)
+  const todosSaoConteudo = nosDeConteudo.length > 0 &&
+    nosDeConteudo.every(n => n.tagName.toLowerCase() === 'conteudo');
+
+  if (todosSaoConteudo) {
+    const filhos: AstNode[] = [];
+    let atributos: Record<string, string> = {};
+    nosDeConteudo.forEach((cn, idx) => {
+      const rawAst = converterConteudoParaAst(cn);
+      if (idx === 0) atributos = rawAst.atributos || {};
+      (rawAst.filhos || []).forEach(no => {
+        // Remove nós de texto puramente em branco na raiz do conteúdo
+        if (no.tipo === 'texto' && !(no.texto || '').trim()) return;
+        filhos.push(no);
+      });
+    });
+    conteudo = { tipo: 'conteudo', atributos, filhos };
+  } else if (nosDeConteudo.length > 0) {
+    // A própria raiz é outra tag (ou <documento> contendo seções diretamente).
+    const node = nosDeConteudo[0];
+    const filhosFiltrados = Array.from(node.childNodes)
       .filter(n => {
         if (n.nodeType === ELEMENT_NODE) {
           return (n as Element).tagName.toLowerCase() !== 'formulario';
         }
-        if (n.nodeType === TEXT_NODE) {
+        if (n.nodeType === TEXT_NODE || n.nodeType === CDATA_SECTION_NODE) {
           return (n.textContent || '').trim().length > 0;
         }
         return false;
@@ -702,4 +792,3 @@ export function concatenarXmlsParticionados(
 
   return `<documento>\n${formularioUnificado}\n\n${conteudoUnificado}\n</documento>`;
 }
-

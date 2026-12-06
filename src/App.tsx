@@ -53,7 +53,7 @@ import { converterDocxParaModeloXml } from './docx/converter';
 import { TEMPLATE_NOVO_DOCUMENTO } from './utils/xmlEditorCompletions';
 import { motivoDoErro } from './utils/erros';
 import { calcularPreviewModelo } from './utils/previewModelo';
-import type { DadosDocumento } from './types';
+import type { DadosDocumento, XmlPart } from './types';
 export default function App() {
   // Notificações visuais
   const { toastMessage, toastTipo, showToast } = useToast();
@@ -146,12 +146,25 @@ export default function App() {
     }
   }, [currentTemplate.id]);
 
-  // Persiste dados no LocalStorage em tempo real quando alterados
+  // Persiste dados no LocalStorage em tempo real quando alterados.
+  // A gravação pode falhar (cota excedida, modo privado): o serviço devolve `false` e
+  // avisamos UMA vez por sequência de falhas — antes o erro era engolido e a interface
+  // seguia como se o preenchimento estivesse salvo.
+  const avisoFalhaAoSalvarRef = React.useRef(false);
   React.useEffect(() => {
-    if (currentTemplate?.id && dados) {
-      StorageService.saveFormDataForTemplate(currentTemplate.id, dados);
+    if (!currentTemplate?.id || !dados) return;
+    const salvou = StorageService.saveFormDataForTemplate(currentTemplate.id, dados);
+    if (salvou) {
+      avisoFalhaAoSalvarRef.current = false;
+      return;
     }
-  }, [dados, currentTemplate?.id]);
+    if (avisoFalhaAoSalvarRef.current) return;
+    avisoFalhaAoSalvarRef.current = true;
+    showToast(
+      'Não foi possível salvar o preenchimento neste navegador (armazenamento local cheio ou indisponível). Libere espaço para não perder dados.',
+      'erro'
+    );
+  }, [dados, currentTemplate?.id, showToast]);
 
   // Hook de Preferências Visuais
   const {
@@ -224,21 +237,19 @@ export default function App() {
     closeAllModals,
   } = useModalsManager();
 
-  // E. Hook de Atalhos Globais de Teclado
-  useKeyboardShortcuts({
-    onSaveJson: handleSaveJson,
-    onUndo: undo,
-    onRedo: redo,
-    onToggleModelModal: toggleModelModal,
-    onEscape: closeAllModals,
-  });
-
   const [wordFileToConvert, setWordFileToConvert] = React.useState<File | null>(null);
   const [isConvertingWord, setIsConvertingWord] = React.useState(false);
 
   const [isSideBySideEditing, setIsSideBySideEditing] = React.useState(false);
   const [sideBySideXmlCode, setSideBySideXmlCode] = React.useState('');
   const [backupOriginalXml, setBackupOriginalXml] = React.useState('');
+  /**
+   * Partes do modelo no momento em que a edição lado a lado abriu (null = documento único).
+   * O editor lateral mostra o documento UNIFICADO (`concatenarXmlsParticionados`), então
+   * ao salvar as partes antigas não descrevem mais o texto: elas precisam sair de cena
+   * para `rawXml` e `xmlParts` não divergirem.
+   */
+  const [sideBySidePartesOriginais, setSideBySidePartesOriginais] = React.useState<XmlPart[] | null>(null);
   /** XML do editor lado a lado como estava no último salvamento: base do indicador "nada para salvar". */
   const [sideBySideXmlSalvo, setSideBySideXmlSalvo] = React.useState('');
   /**
@@ -292,6 +303,80 @@ export default function App() {
       return false;
     }
   }, [sideBySideJsonCode, setDados, showToast]);
+
+  /**
+   * Salva o editor lado a lado conforme o modo: JSON de dados nos `dados`, XML no modelo.
+   * É o mesmo caminho do botão "Salvar" e do Ctrl+S (o editor recebe este `onSave`).
+   */
+  const salvarLadoALado = React.useCallback(() => {
+    if (modoLadoALado === 'json-dados') {
+      aplicarJsonLadoALado();
+      return;
+    }
+
+    if (!ladoALadoSujo) return;
+
+    if (sideBySidePartesOriginais && sideBySidePartesOriginais.length > 0) {
+      // Documento particionado editado como um todo: salva como documento único para
+      // manter rawXml e xmlParts coerentes (sem partes velhas apontando para outro texto).
+      aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName, []);
+      setSideBySidePartesOriginais(null);
+    } else {
+      aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName);
+    }
+
+    setSideBySideXmlSalvo(sideBySideXmlCode);
+    showToast('XML salvo! A edição lado a lado continua aberta.');
+  }, [
+    modoLadoALado,
+    aplicarJsonLadoALado,
+    ladoALadoSujo,
+    sideBySidePartesOriginais,
+    aplicarNovoXmlEJson,
+    sideBySideXmlCode,
+    dados,
+    xmlName,
+    showToast,
+  ]);
+
+  /** Fecha o editor lado a lado devolvendo o modelo ao estado anterior (sem salvar). */
+  const descartarLadoALado = React.useCallback(() => {
+    if (modoLadoALado === 'xml' && backupOriginalXml) {
+      aplicarNovoXmlEJson(
+        backupOriginalXml,
+        dados,
+        xmlName,
+        sideBySidePartesOriginais ?? []
+      );
+    }
+    setSideBySidePartesOriginais(null);
+    setIsSideBySideEditing(false);
+    showToast(
+      modoLadoALado === 'xml'
+        ? 'Edição descartada, conteúdo anterior mantido.'
+        : 'Edição de JSON descartada.'
+    );
+  }, [
+    modoLadoALado,
+    backupOriginalXml,
+    aplicarNovoXmlEJson,
+    dados,
+    xmlName,
+    sideBySidePartesOriginais,
+    showToast,
+  ]);
+
+  // E. Hook de Atalhos Globais de Teclado.
+  // Com o editor lado a lado aberto, Ctrl+S salva o que está nele (XML ou JSON de dados)
+  // em vez de baixar um JSON; com o Modal de Modelo aberto, o atalho é do modal.
+  useKeyboardShortcuts({
+    onSaveJson: isSideBySideEditing ? salvarLadoALado : handleSaveJson,
+    onUndo: undo,
+    onRedo: redo,
+    onToggleModelModal: toggleModelModal,
+    onEscape: closeAllModals,
+    modalAberto: isModelModalOpen,
+  });
 
   const startResizingXml = React.useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -380,10 +465,17 @@ export default function App() {
         if (parsed && typeof parsed === 'object') {
           const payload = parsed.dados ? parsed.dados : parsed;
           resetFormState(payload);
-          if (currentTemplate?.id) {
+          const salvou =
+            !currentTemplate?.id ||
             StorageService.saveFormDataForTemplate(currentTemplate.id, payload);
+          if (salvou) {
+            showToast('Preenchimento do template carregado com sucesso!');
+          } else {
+            showToast(
+              'Preenchimento aplicado na tela, mas NÃO foi salvo (armazenamento local cheio ou indisponível).',
+              'erro'
+            );
           }
-          showToast('Preenchimento do template carregado com sucesso!');
         }
       } catch (err) {
         showToast('Erro ao carregar dados do template: ' + motivoDoErro(err));
@@ -503,16 +595,7 @@ export default function App() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!ladoALadoSujo) return;
-                          if (modoLadoALado === 'xml') {
-                            aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName);
-                            setSideBySideXmlSalvo(sideBySideXmlCode);
-                            showToast('XML salvo! A edição lado a lado continua aberta.');
-                          } else {
-                            aplicarJsonLadoALado();
-                          }
-                        }}
+                        onClick={salvarLadoALado}
                         className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium shadow-xs transition ${
                           ladoALadoSujo
                             ? 'bg-purple-600 hover:bg-purple-500 text-white'
@@ -529,17 +612,7 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (modoLadoALado === 'xml' && backupOriginalXml) {
-                            aplicarNovoXmlEJson(backupOriginalXml, dados, xmlName);
-                          }
-                          setIsSideBySideEditing(false);
-                          showToast(
-                            modoLadoALado === 'xml'
-                              ? 'Edição descartada, conteúdo anterior mantido.'
-                              : 'Edição de JSON descartada.'
-                          );
-                        }}
+                        onClick={descartarLadoALado}
                         className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition"
                         title="Fechar sem salvar (Descartar alterações)"
                       >
@@ -556,6 +629,7 @@ export default function App() {
                         onChange={(code) => setSideBySideXmlCode(code)}
                         language="xml"
                         readOnly={false}
+                        onSave={salvarLadoALado}
                         placeholder="Edite o XML aqui..."
                       />
                     ) : (
@@ -564,6 +638,7 @@ export default function App() {
                         onChange={(code) => setSideBySideJsonCode(code)}
                         language="json"
                         readOnly={false}
+                        onSave={salvarLadoALado}
                         placeholder='{\n  "campo": "valor"\n}'
                       />
                     )}
@@ -777,15 +852,24 @@ export default function App() {
             }}
             onApplyAll={aplicarNovoXmlEJson}
             onApplyXml={(novoXml, novoNome) => aplicarNovoXmlEJson(novoXml, dados, novoNome)}
-            onStartSideBySide={(xmlContent) => {
+            onStartSideBySide={(xmlContent, partes) => {
+              // O modal manda o documento UNIFICADO: em modelo particionado o editor
+              // lateral antigo recebia só `parts[0]` e salvava um fragmento por cima do
+              // modelo inteiro. As partes originais ficam guardadas para o descarte.
               setBackupOriginalXml(rawXml);
+              setSideBySidePartesOriginais(partes && partes.length > 0 ? partes : null);
               setSideBySideXmlCode(xmlContent);
               setSideBySideXmlSalvo(xmlContent);
               setModoLadoALado('xml');
               setIsSideBySideEditing(true);
-              showToast('Modo de Edição lado a lado ativado.');
+              showToast(
+                partes && partes.length > 0
+                  ? `Modo de Edição lado a lado ativado (documento unificado de ${partes.length} partes).`
+                  : 'Modo de Edição lado a lado ativado.'
+              );
             }}
             onStartSideBySideJson={(jsonContent) => {
+              setSideBySidePartesOriginais(null);
               setSideBySideJsonCode(jsonContent);
               setSideBySideJsonSalvo(jsonContent);
               setModoLadoALado('json-dados');

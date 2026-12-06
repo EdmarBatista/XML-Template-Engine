@@ -42,6 +42,21 @@ const CONTAINER_TAGS = new Set([
   'lista_numerada',
 ]);
 
+const CDATA_SECTION_NODE = 4;
+
+/** Escapa texto comum para que o XML gerado seja válido (`& < >`). */
+function escaparTexto(texto: string): string {
+  return texto
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/** Escapa o valor de um atributo comum (`& < > "`). */
+function escaparAtributo(valor: string): string {
+  return escaparTexto(valor).replace(/"/g, '&quot;');
+}
+
 /**
  * Verifica se um nó possui elementos filhos que são considerados blocos
  * (ou seja, que exigem quebra de linha e indentação hierárquica, como <secao>, <if>, <tabela>, etc.)
@@ -66,7 +81,11 @@ function hasBlockChildren(node: Node): boolean {
 function serializeInline(node: Node): string {
   if (node.nodeType === 3) {
     // TEXT_NODE
-    return node.textContent || '';
+    return escaparTexto(node.textContent || '');
+  }
+  if (node.nodeType === CDATA_SECTION_NODE) {
+    // CDATA_SECTION_NODE — mantém o conteúdo literal entre <![CDATA[ ... ]]>
+    return `<![CDATA[${node.nodeValue || ''}]]>`;
   }
   if (node.nodeType === 8) {
     // COMMENT_NODE
@@ -81,12 +100,15 @@ function serializeInline(node: Node): string {
       const attr = el.attributes[i];
       let val = attr.value;
       if (attr.name === 'expr') {
+        // Mantém a expressão reparsável: entidades decodificadas, sem re-escapar o &.
         val = val
           .replace(/&gt;/g, '>')
           .replace(/&lt;/g, '<')
           .replace(/&amp;/g, '&');
+        attrs += ` ${attr.name}="${val.replace(/"/g, '&quot;')}"`;
+      } else {
+        attrs += ` ${attr.name}="${escaparAtributo(val)}"`;
       }
-      attrs += ` ${attr.name}="${val.replace(/"/g, '&quot;')}"`;
     }
     const inner = Array.from(el.childNodes).map(serializeInline).join('');
     if (!inner && SELF_CLOSING_TAGS.has(tag)) {
@@ -95,6 +117,25 @@ function serializeInline(node: Node): string {
     return `<${tag}${attrs}>${inner}</${tag}>`;
   }
   return '';
+}
+
+/** Monta a string de atributos de um elemento, respeitando a regra do `expr`. */
+function montarAtributos(el: Element): string {
+  let attrs = '';
+  for (let i = 0; i < el.attributes.length; i++) {
+    const attr = el.attributes[i];
+    let val = attr.value;
+    if (attr.name === 'expr') {
+      val = val
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&amp;/g, '&');
+      attrs += ` ${attr.name}="${val.replace(/"/g, '&quot;')}"`;
+    } else {
+      attrs += ` ${attr.name}="${escaparAtributo(val)}"`;
+    }
+  }
+  return attrs;
 }
 
 /**
@@ -108,7 +149,14 @@ function formatNode(node: Node, indentLevel: number, tab = '    '): string {
     // TEXT_NODE
     const text = (node.textContent || '').trim();
     if (!text) return '';
-    return `${currentIndent}${text}`;
+    return `${currentIndent}${escaparTexto(text)}`;
+  }
+
+  if (node.nodeType === CDATA_SECTION_NODE) {
+    // CDATA_SECTION_NODE
+    const cdata = (node.nodeValue || '').trim();
+    if (!cdata) return '';
+    return `${currentIndent}<![CDATA[${cdata}]]>`;
   }
 
   if (node.nodeType === 8) {
@@ -121,18 +169,7 @@ function formatNode(node: Node, indentLevel: number, tab = '    '): string {
     // ELEMENT_NODE
     const el = node as Element;
     const tag = el.tagName.toLowerCase();
-    let attrs = '';
-    for (let i = 0; i < el.attributes.length; i++) {
-      const attr = el.attributes[i];
-      let val = attr.value;
-      if (attr.name === 'expr') {
-        val = val
-          .replace(/&gt;/g, '>')
-          .replace(/&lt;/g, '<')
-          .replace(/&amp;/g, '&');
-      }
-      attrs += ` ${attr.name}="${val.replace(/"/g, '&quot;')}"`;
-    }
+    const attrs = montarAtributos(el);
 
     if (el.childNodes.length === 0) {
       if (SELF_CLOSING_TAGS.has(tag)) {
