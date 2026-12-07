@@ -443,7 +443,8 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       if (run.sublinhado) conteudo = <u>{conteudo}</u>;
       if (run.italico) conteudo = <em>{conteudo}</em>;
       if (run.negrito) conteudo = <strong>{conteudo}</strong>;
-      if (run.cor) conteudo = <span data-cor={run.cor}>{conteudo}</span>;
+      // `data-cor` é o que os exportadores leem; o `style` é o que pinta na tela.
+      if (run.cor) conteudo = <span data-cor={run.cor} style={{ color: run.cor }}>{conteudo}</span>;
       return <React.Fragment key={`${chave}_${i}`}>{conteudo}</React.Fragment>;
     });
 

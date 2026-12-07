@@ -205,7 +205,10 @@ describe('valor com tags — formatação estendida', () => {
     expect(documento.querySelector('mark')?.textContent).toBe('marca');
     expect(documento.querySelector('sup')?.textContent).toBe('sup');
     expect(documento.querySelector('sub')?.textContent).toBe('sub');
-    expect(documento.querySelector('[data-cor="#dc2626"]')?.textContent).toBe('vermelho');
+    const colorido = documento.querySelector<HTMLElement>('[data-cor="#dc2626"]');
+    expect(colorido?.textContent).toBe('vermelho');
+    // A tela precisa pintar de fato (style), não só publicar data-cor para o export.
+    expect(colorido?.style.color).toBe('rgb(220, 38, 38)');
   });
 
   it('Word: exporta strike, highlight, vertAlign e color', async () => {
