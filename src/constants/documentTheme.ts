@@ -102,7 +102,12 @@ export const DOCUMENT_THEME = {
     subtitle: { beforePt: 6, afterPt: 6 },
     sectionTitle: { beforePt: 10, afterPt: 4 },
     paragraph: { beforePt: 2, afterPt: 4 },
-    list: { beforePt: 4, afterPt: 6 },
+    // A lista segue o MESMO ritmo do parágrafo e dos subitens do valor
+    // (`<secao>`, agora também `<lista>`): 2 pt antes / 4 pt depois em cada
+    // item, ou seja 6 pt entre um item e o seguinte e 6 pt entre parágrafos.
+    // Antes eram 4/6 (10 pt entre itens) — o Word e o PDF respiravam mais que
+    // o texto corrido e a lista não batia com o restante do documento.
+    list: { beforePt: 2, afterPt: 4 },
     hr: { beforePt: 6, afterPt: 6 },
   },
 
@@ -118,6 +123,14 @@ export const DOCUMENT_THEME = {
       listIndentCm: 0.5,
       listIndentPt: 14.17,
       listIndentTwips: 283,
+      /**
+       * Espaço reservado ao marcador da lista na TELA. O `padding-left` do <ol>/<ul>
+       * posiciona o TEXTO; com marcador `outside` o marcador é desenhado à esquerda
+       * dele. Sem reservar esse espaço, o texto do item cai na mesma coluna do texto
+       * do parágrafo e o recuo de 0,5 cm fica imperceptível. No Word e no PDF o
+       * marcador já é desenhado na coluna do recuo — este valor só aproxima a tela.
+       */
+      listMarkerOffsetCm: 0.55,
     },
   },
 

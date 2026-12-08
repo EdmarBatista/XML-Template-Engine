@@ -28,6 +28,24 @@ function CampoComToolbar({ inicial = 'texto' }: { inicial?: string }) {
   );
 }
 
+/** Campo de uma linha: o snippet da lista precisa entrar sem quebras de linha. */
+function CampoCurtoComToolbar() {
+  const [valor, setValor] = React.useState('');
+  const ref = React.useRef<HTMLInputElement>(null);
+
+  return (
+    <div>
+      <TagsValorToolbar obterAlvo={() => ref.current} valor={valor} onChange={setValor} />
+      <input
+        ref={ref}
+        value={valor}
+        onChange={e => setValor(e.target.value)}
+        aria-label="campo-curto"
+      />
+    </div>
+  );
+}
+
 function abrirBarra(): void {
   fireEvent.click(document.querySelector('button[title*="barra de inserção"]') as HTMLElement);
 }
@@ -94,5 +112,27 @@ describe('TagsValorToolbar', () => {
     fireEvent.change(cor, { target: { value: '#00ff00' } });
 
     expect(campo.value).toBe('<cor cor="#00ff00">alerta</cor>');
+  });
+
+  it('insere a lista alfabética já com um <item> vazio no textarea', () => {
+    render(<CampoComToolbar inicial="" />);
+    abrirBarra();
+
+    const campo = document.querySelector('textarea') as HTMLTextAreaElement;
+    campo.setSelectionRange(0, 0);
+
+    fireEvent.click(document.querySelector('button[title*="alfabética"]') as HTMLElement);
+    expect(campo.value).toBe('<lista tipo="letra">\n<item></item>\n</lista>');
+  });
+
+  it('em campo de uma linha o snippet da lista entra sem quebra de linha', () => {
+    render(<CampoCurtoComToolbar />);
+    abrirBarra();
+
+    const campo = document.querySelector('input[aria-label="campo-curto"]') as HTMLInputElement;
+    campo.setSelectionRange(0, 0);
+
+    fireEvent.click(document.querySelector('button[title*="alfabética"]') as HTMLElement);
+    expect(campo.value).toBe('<lista tipo="letra"><item></item></lista>');
   });
 });

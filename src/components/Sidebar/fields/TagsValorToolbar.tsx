@@ -54,6 +54,36 @@ const SNIPPETS_BLOCO: Snippet[] = [
     abre: '<secao numerar="false">',
     fecha: '</secao>',
   },
+  {
+    rotulo: 'a.',
+    titulo: 'Lista alfabética <lista tipo="letra"> — cada <item> é um item',
+    abre: '<lista tipo="letra">\n<item>',
+    fecha: '</item>\n</lista>',
+  },
+  {
+    rotulo: 'i.',
+    titulo: 'Lista romana <lista tipo="romano">',
+    abre: '<lista tipo="romano">\n<item>',
+    fecha: '</item>\n</lista>',
+  },
+  {
+    rotulo: '1.',
+    titulo: 'Lista numerada <lista numerada="true">',
+    abre: '<lista numerada="true">\n<item>',
+    fecha: '</item>\n</lista>',
+  },
+  {
+    rotulo: '•',
+    titulo: 'Lista com marcadores <lista>',
+    abre: '<lista>\n<item>',
+    fecha: '</item>\n</lista>',
+  },
+  {
+    rotulo: '+ item',
+    titulo: 'Mais um item <item> (dentro de uma <lista> aberta)',
+    abre: '<item>',
+    fecha: '</item>',
+  },
 ];
 
 export const TagsValorToolbar: React.FC<TagsValorToolbarProps> = ({
@@ -68,8 +98,14 @@ export const TagsValorToolbar: React.FC<TagsValorToolbarProps> = ({
     const inicio = el?.selectionStart ?? valor.length;
     const fim = el?.selectionEnd ?? inicio;
     const selecionado = valor.slice(inicio, fim);
-    const inserido = abre + selecionado + fecha;
-    const caret = inicio + abre.length + selecionado.length;
+    // Campo de uma linha (<input>) não tem quebra de linha: as tags entram coladas.
+    // Só o textarea (onde ficam os textos longos) recebe o snippet multilinha.
+    const ehTextarea = el instanceof HTMLTextAreaElement;
+    const semQuebras = (t: string) => t.replace(/\s*\n\s*/g, '');
+    const abreUsada = ehTextarea ? abre : semQuebras(abre);
+    const fechaUsada = ehTextarea ? fecha : semQuebras(fecha);
+    const inserido = abreUsada + selecionado + fechaUsada;
+    const caret = inicio + abreUsada.length + selecionado.length;
 
     // `insertText` entra no histórico nativo do campo: o Ctrl+Z desfaz a inserção da
     // tag (e, antes dela, o texto digitado). Escrever no valor por estado do React

@@ -410,6 +410,12 @@ O valor preenchido também aceita um subconjunto de tags. Elas são interpretada
 | `<secao tipo="romano-maiusculo">` | Abre um subitem com rótulo **I), II), III)…** (romano maiúsculo, local ao valor). |
 | `<secao numerar="false">` | Abre um subitem **sem** número (não consome a contagem da hierarquia). |
 | `<secao>` dentro de `<secao>` | Abre um **subnível**: o item recebe subnúmero (ex.: `7.10.3.1.`) e recuo de 0,5 cm por nível. |
+| `<lista tipo="letra">` | Abre uma **lista alfabética** (`a.`, `b.`, `c.`…) com itens em `<item>`. Cada item fica **0,5 cm à direita do texto do bloco** (o recuo da seção soma, não substitui) e **não** consome a numeração do documento. |
+| `<lista tipo="romano">` | Lista com `i.`, `ii.`, `iii.`… |
+| `<lista tipo="romano-maiusculo">` | Lista com `I.`, `II.`, `III.`… |
+| `<lista numerada="true">` | Lista com `1.`, `2.`, `3.`… |
+| `<lista>` (sem `tipo`) | Lista com marcador `•`. |
+| `<item>` | Um item da `<lista>` aberta (aceita as tags inline: `<b>`, `<i>`, `{{variavel}}`…). |
 | `<p>` | Delimita o texto do bloco dentro da `<secao>`. |
 | `<b>` / `<strong>`, `<i>` / `<em>`, `<u>` | Negrito, itálico e sublinhado no trecho. |
 | `<s>` / `<del>` | Texto riscado. |
@@ -436,6 +442,22 @@ No painel lateral, cada campo de texto tem uma barra **Tags** (recolhida por pad
 <secao tipo="alpha"><p>documentação com ART/RRT, em dia {{prazo_vigencia}};</p></secao>
 <secao numerar="false"><p>Observação: itens <i>não</i> sujeitos a faturamento (<s>revogado</s>).</p></secao>
 ```
+
+Lista dentro do valor — cada `<item>` é uma linha da lista, com a mesma fonte, o
+mesmo recuo de 0,5 cm e o mesmo espaçamento de uma `<lista>` do modelo do documento:
+
+```text
+Decorrem de infração as condutas:
+<lista tipo="letra">
+  <item>der causa à inexecução parcial do contrato;</item>
+  <item>ensejar o retardamento da execução ou da entrega do objeto sem motivo justificado;</item>
+  <item>apresentar documentação falsa durante a execução do contrato.</item>
+</lista>
+```
+
+O resultado sai igual na tela, no Word e no PDF: itens `a.`, `b.`, `c.`… **0,5 cm à
+direita do texto** (o recuo da seção soma, não substitui), com a fonte do corpo e sem
+folga extra entre um item e o seguinte — o mesmo ritmo de uma `<lista>` do modelo.
 
 ---
 

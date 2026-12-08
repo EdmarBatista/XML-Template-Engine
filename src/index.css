@@ -215,3 +215,12 @@
     @apply !bg-purple-900/50 !border-purple-500 !text-purple-300 hover:!bg-purple-800/50;
   }
 }
+
+/*
+ * Marcador de lista em negrito (i., II., a., 1., •) — tela.
+ * O Word usa o `run` em negrito no nível do numbering.xml e o PDF pinta o
+ * marcador com o estilo da lista; aqui é o `::marker` do próprio item.
+ */
+[data-word-type='lista'] > li::marker {
+  font-weight: 700;
+}

@@ -72,17 +72,21 @@ describe('listas no Word', () => {
     expect(numbering).toContain('<w:numFmt w:val="lowerLetter"/>');
   });
 
-  it('a lista dentro de uma seção fica mais recuada que a lista na raiz', async () => {
+  it('a lista dentro de uma seção soma o recuo da seção (texto + 0,5 cm)', async () => {
     const documento = montarDocumentoComListas();
     const xml = await abrirDocumentoWord(await exportarParaWord(documento, 'listas.docx'));
 
     const recuoRaiz = recuoWord(xml, 'Item raiz');
     const recuoSecao = recuoWord(xml, 'Item na seção');
 
-    // Raiz usa o recuo padrão da lista (0,5 cm).
+    // Raiz: texto (0 cm) + 0,5 cm.
     expect(recuoRaiz).toBe(cmParaTwip(DOCUMENT_THEME.margins.indentation.listIndentCm));
-    // Dentro da seção o recuo acompanha o conteúdo da seção (nível 5 => 1,5 cm).
-    expect(recuoSecao).toBe(cmParaTwip(calcularRecuoHierarquicoCm(5)));
+    // Dentro da seção o recuo da seção SOMA: nível 5 => 1,5 cm + 0,5 cm.
+    expect(recuoSecao).toBe(
+      cmParaTwip(
+        calcularRecuoHierarquicoCm(5) + DOCUMENT_THEME.margins.indentation.listIndentCm
+      )
+    );
     expect(recuoSecao).toBeGreaterThan(recuoRaiz);
   });
 });

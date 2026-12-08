@@ -581,10 +581,17 @@ function converterElementosBlocoDomPdf(
       const itens = itensEl.map(item => {
         const segs = extrairSegmentosDeDom(item, {}, opcoes);
         const norm = normalizarSegmentos(segs);
-        return norm.length > 0 ? { text: segmentosParaPdfText(norm) } : item.textContent?.trim() || '';
+        // `bold: false` explícito: o nó da lista vai em negrito para o MARCADOR
+        // sair em negrito (o pdfmake aplica o estilo da lista ao marcador) e o
+        // texto do item precisa voltar ao normal. Runs com `<b>` mantêm o próprio.
+        return norm.length > 0
+          ? { text: segmentosParaPdfText(norm), bold: false }
+          : { text: item.textContent?.trim() || '', bold: false };
       });
 
-      const recuoPt = cmParaPt(recuoSecaoCm > 0 ? recuoSecaoCm : DOCUMENT_THEME.margins.indentation.listIndentCm);
+      // REGRA: a lista é sempre "texto + 0,5 cm" — o recuo da seção SOMA (mesma
+      // regra do Word), então o marcador fica 0,5 cm à direita do texto do bloco.
+      const recuoPt = cmParaPt(recuoSecaoCm + DOCUMENT_THEME.margins.indentation.listIndentCm);
 
       if (isOl) {
         let pdfListType: PdfTipoLista | undefined;
@@ -596,7 +603,11 @@ function converterElementosBlocoDomPdf(
         resultado.push({
           ol: itens,
           ...(pdfListType ? { type: pdfListType } : {}),
-          margin: [recuoPt + 10, DOCUMENT_THEME.spacing.list.beforePt, 0, DOCUMENT_THEME.spacing.list.afterPt],
+          // Marcador em negrito: o pdfmake usa o estilo da LISTA no marcador
+          // (`buildOrderedMarker` recebe o styleStack da lista) e o `bold: false`
+          // de cada item devolve o texto ao peso normal.
+          bold: true,
+          margin: [recuoPt, DOCUMENT_THEME.spacing.list.beforePt, 0, DOCUMENT_THEME.spacing.list.afterPt],
         });
       } else {
         let pdfListType: PdfTipoLista | undefined;
@@ -606,7 +617,8 @@ function converterElementosBlocoDomPdf(
         resultado.push({
           ul: itens,
           ...(pdfListType ? { type: pdfListType } : {}),
-          margin: [recuoPt + 10, DOCUMENT_THEME.spacing.list.beforePt, 0, DOCUMENT_THEME.spacing.list.afterPt],
+          bold: true, // marcador (•, ◦, ▪) em negrito — ver o caso de `ol` acima
+          margin: [recuoPt, DOCUMENT_THEME.spacing.list.beforePt, 0, DOCUMENT_THEME.spacing.list.afterPt],
         });
       }
       return;

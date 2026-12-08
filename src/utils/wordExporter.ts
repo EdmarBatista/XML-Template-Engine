@@ -310,12 +310,18 @@ function converterListaDom(
   const resultado: Paragraph[] = [];
   // O recuo da lista respeita a seção que a contém (mesma regra do PDF): dentro de
   // uma seção aninhada, o recuo da seção substitui o recuo padrão da lista na raiz.
-  const recuoListaCm = recuoSecao > 0 ? recuoSecao : DOCUMENT_THEME.margins.indentation.listIndentCm;
+  // REGRA: a lista é sempre "texto + 0,5 cm" — o recuo da seção SOMA, não
+  // substitui. Assim o marcador fica 0,5 cm à direita de onde começa o texto
+  // do bloco que a contém, na raiz e em qualquer nível de seção.
+  const recuoListaCm = recuoSecao + DOCUMENT_THEME.margins.indentation.listIndentCm;
 
   let refLista = '';
+  let refListaBullet = '';
+  // Cada lista (numerada ou não) recebe um índice próprio: as referências do
+  // numbering.xml são criadas aos pares (`edmlista_*_i` / `edmlista_bullet_i`).
+  contadorListas.valor += 1;
+  const idx = Math.min(contadorListas.valor, 50);
   if (isOl) {
-    contadorListas.valor += 1;
-    const idx = Math.min(contadorListas.valor, 50);
     if (tipoLista === 'upper-roman' || tipoLista === 'romano') {
       refLista = `edmlista_uroman_${idx}`;
     } else if (tipoLista === 'lower-roman' || tipoLista === 'romano_minusculo') {
@@ -327,6 +333,8 @@ function converterListaDom(
     } else {
       refLista = `edmlista_dec_${idx}`;
     }
+  } else {
+    refListaBullet = `edmlista_bullet_${idx}`;
   }
 
   itens.forEach(item => {
@@ -341,6 +349,8 @@ function converterListaDom(
           numbering: { reference: refLista, level: 0 },
           // Sobrescreve o recuo do nível de numeração para acompanhar a seção.
           recuoEsquerdo: recuoListaCm,
+          // Cada item usa o espaçamento do parágrafo (2 pt / 4 pt): é o mesmo
+          // ritmo dos subitens do valor (`<secao>`/`<lista>`), 6 pt entre itens.
           espacoAntes: DOCUMENT_THEME.spacing.list.beforePt,
           espacoDepois: DOCUMENT_THEME.spacing.list.afterPt,
         })
@@ -349,7 +359,9 @@ function converterListaDom(
       resultado.push(
         criarParagrafo(runs, opcoes, {
           alinhamento: opcoes.alinhamento || 'justificado',
-          bullet: { level: 0 },
+          // Referência própria (em vez de `bullet: { level: 0 }`, que usa o
+          // numbering interno do docx): garante o marcador em negrito.
+          numbering: { reference: refListaBullet, level: 0 },
           recuoEsquerdo: recuoListaCm,
           espacoAntes: DOCUMENT_THEME.spacing.list.beforePt,
           espacoDepois: DOCUMENT_THEME.spacing.list.afterPt,
@@ -873,6 +885,9 @@ function criarOpcoesLista(
         alignment: AlignmentType.LEFT,
         start: 1,
         style: {
+          // O `run` do nível é o run do MARCADOR (i., II., a., 1.). Em negrito,
+          // igual à tela (`[data-word-type='lista'] > li::marker`) e ao PDF.
+          run: { bold: true },
           paragraph: {
             indent: {
               left: cmParaTwip(opcoes.recuoLista),
@@ -919,6 +934,10 @@ export async function exportarParaWord(
     numberingConfig.push(criarOpcoesLista(`edmlista_lalpha_${i}`, cfg, LevelFormat.LOWER_LETTER, '%1.'));
     numberingConfig.push(criarOpcoesLista(`edmlista_ualpha_${i}`, cfg, LevelFormat.UPPER_LETTER, '%1.'));
     numberingConfig.push(criarOpcoesLista(`edmlista${i}`, cfg, LevelFormat.DECIMAL, '%1.'));
+    // Bullet com config própria: o `bullet: { level: 0 }` do docx usa o numbering
+    // interno dele (sem negrito e com outro recuo). Aqui o marcador segue o mesmo
+    // desenho dos numerados — inclusive `run: { bold: true }`.
+    numberingConfig.push(criarOpcoesLista(`edmlista_bullet_${i}`, cfg, LevelFormat.BULLET, '●'));
   }
 
   const numberingState = cfg.ativarNumeracaoDocumento

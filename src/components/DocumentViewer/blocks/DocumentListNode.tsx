@@ -2,6 +2,7 @@ import React from 'react';
 import { AstNode, ListStyleType, ContextoLocal } from '../../../types';
 import { avaliarExpressao, extrairVariaveisDaExpressao } from '../../../utils/expressionEvaluator';
 import { formatarItemForeach, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
+import { DOCUMENT_THEME } from '../../../constants/documentTheme';
 
 export interface DocumentListNodeProps {
   /** Nó AST da lista (<lista>, <ul>, <ol>) */
@@ -139,7 +140,7 @@ export const DocumentListNode: React.FC<DocumentListNodeProps> = ({
                 ? `Item Condicional IF: ${condContext.expr}${primeiroId ? ' (Clique para localizar no formulário)' : ''}`
                 : undefined
             }
-            className={`select-text transition-all rounded px-1.5 py-0.5 -ml-1.5 my-0.5 ${
+            className={`select-text transition-all rounded px-1.5 -ml-1.5 ${
               estaCondicional
                 ? estaDestacado
                   ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-200 border-l-2 border-emerald-500 font-semibold'
@@ -216,8 +217,24 @@ export const DocumentListNode: React.FC<DocumentListNodeProps> = ({
       data-word-type="lista"
       data-word-numerada={isOrdered ? 'true' : 'false'}
       data-word-tipo-lista={listStyleType}
-      className={`text-slate-800 dark:text-slate-200 space-y-1.5 my-3 pl-6 select-text ${getStyleClass()}`}
-      style={{ fontSize: `${14 * fontScale}px`, lineHeight: 1.5 }}
+      // Mesmo ritmo dos parágrafos e dos subitens do valor (`<secao>`/`<lista>`):
+      // fonte do corpo, entrelinha do corpo (leading-relaxed) e itens em linhas
+      // consecutivas. Sem `space-y` e sem `my`/`py` nos <li>: quem separa um item
+      // do outro é só a entrelinha, como no texto corrido (e como no Word/PDF,
+      // onde cada item usa o espaçamento de parágrafo — 2 pt antes, 4 pt depois).
+      // Recuo: sempre "texto + 0,5 cm". O container da seção já está deslocado,
+      // então 0,5 cm aqui SOMA ao recuo da seção (a mesma regra do Word/PDF),
+      // em vez de descontar `--edm-secao-indent`.
+      className={`text-slate-800 dark:text-slate-200 my-2 leading-relaxed select-text ${getStyleClass()}`}
+      style={{
+        fontSize: `${fontScale}rem`,
+        // O recuo posiciona o TEXTO; o marcador (`outside`) é desenhado à esquerda
+        // dele. Reservar o espaço do marcador põe o marcador na coluna do recuo
+        // (0,5 cm) e o texto depois dele — o mesmo desenho do Word e do PDF. Sem
+        // isso, o texto do item caía na coluna do texto do parágrafo e o recuo
+        // existia, mas era imperceptível.
+        paddingLeft: `calc(${DOCUMENT_THEME.margins.indentation.listIndentCm}cm + ${DOCUMENT_THEME.margins.indentation.listMarkerOffsetCm}cm)`,
+      }}
     >
       {listItems}
     </ListTag>

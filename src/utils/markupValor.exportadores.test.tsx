@@ -47,7 +47,11 @@ const conteudo: AstNode = {
   ],
 };
 
-function montarDocumento(valor: string = VALOR_COM_TAGS, dadosExtra: Record<string, unknown> = {}) {
+function montarDocumento(
+  valor: string = VALOR_COM_TAGS,
+  dadosExtra: Record<string, unknown> = {},
+  campoFocadoDoc: { id: string; timestamp: number; origem?: string } | null = null
+) {
   render(
     <div id="documento-visualizado">
       <DocumentViewer
@@ -57,6 +61,7 @@ function montarDocumento(valor: string = VALOR_COM_TAGS, dadosExtra: Record<stri
         ultimoCampoAlterado={null}
         versaoCampoAlterado={0}
         origemCampoAlterado={null}
+        campoFocadoDoc={campoFocadoDoc}
         onFocusField={vi.fn()}
         onUpdateField={vi.fn()}
         numeracaoAtiva
@@ -421,5 +426,109 @@ describe('valor com parágrafos separados por linha em branco', () => {
     expect(texto).toContain('Primeiro parágrafo.');
     expect(texto).toContain('Segundo parágrafo.');
     expect(texto).toContain('Terceiro parágrafo.');
+  });
+});
+
+describe('valor com <lista> e <item>', () => {
+  const VALOR_LISTA = [
+    'Decorrem de infração as condutas:',
+    '<lista tipo="letra">',
+    '  <item>der causa à inexecução parcial do contrato;</item>',
+    '  <item>ensejar o retardamento da execução;</item>',
+    '</lista>',
+  ].join('\n');
+
+  it('tela: itens com rótulo literal a./b., recuados 0,5 cm', () => {
+    const documento = montarDocumento(VALOR_LISTA);
+    const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
+
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['a.', 'b.']);
+    expect(quebras.every(q => q.getAttribute('data-word-num-literal') === 'true')).toBe(true);
+    expect(quebras.map(q => q.getAttribute('data-word-indent-cm'))).toEqual(['0.5', '0.5']);
+    // As tags não vazam como texto.
+    expect(documento.textContent || '').not.toContain('<lista');
+    expect(documento.textContent || '').not.toContain('<item>');
+  });
+
+  it('Word: item recuado 0,5 cm, rótulo literal e espaçamento de parágrafo', async () => {
+    const documento = montarDocumento(VALOR_LISTA);
+    const blob = await exportarParaWord(documento, 'lista-valor.docx', {
+      ativarNumeracaoDocumento: true,
+    });
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml = await zip.file('word/document.xml')!.async('string');
+
+    const item = paragrafoComTexto(xml, 'der causa à inexecução parcial do contrato;');
+    expect(item).toContain('<w:ind w:left="284"/>');
+    // 2 pt antes / 4 pt depois — o ritmo do parágrafo (não 4/6, como era a lista).
+    expect(item).toContain('w:before="40"');
+    expect(item).toContain('w:after="80"');
+    // Rótulo literal: nada de numeração nativa por cima.
+    expect(item).not.toContain('<w:numPr');
+    expect(item).toContain('a.');
+    expect(paragrafoComTexto(xml, 'ensejar o retardamento da execução;')).toContain('b.');
+  });
+
+  it('PDF: item com a mesma margem de 0,5 cm (14,17 pt)', async () => {
+    let docDefinition: { content?: Array<{ text?: unknown; margin?: number[] }> } | null = null;
+    (window as unknown as { pdfMake: unknown }).pdfMake = {
+      createPdf: (doc: typeof docDefinition) => {
+        docDefinition = doc;
+        return { download: () => Promise.resolve() };
+      },
+    };
+
+    const documento = montarDocumento(VALOR_LISTA);
+    await exportarParaPdf(documento, 'lista-valor.pdf');
+
+    const itens = (docDefinition?.content || []).filter(i =>
+      JSON.stringify(i.text || '').includes('der causa à inexecução parcial')
+    );
+    expect(itens).toHaveLength(1);
+    expect(itens[0].margin?.[0]).toBeCloseTo(14.17, 1);
+  });
+});
+
+describe('ritmo do valor igual ao da <lista>', () => {
+  const VALOR_CRONOGRAMA = [
+    'O cronograma deverá abranger as etapas:',
+    '<secao tipo="alpha">reunião inicial e análise da documentação disponibilizada;',
+    'vistoria técnica e diagnóstico das Áreas 01 e 02;</secao>',
+  ].join('\n');
+
+  it('o marcador da quebra não desenha linha vazia entre os itens', () => {
+    const documento = montarDocumento(VALOR_CRONOGRAMA);
+    const quebras = [
+      ...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]'),
+    ];
+
+    // Cada item de bloco tem o seu marcador (o Word/PDF leem os data-word-*),
+    // mas ele tem altura zero: o item seguinte já é um bloco.
+    expect(quebras.length).toBeGreaterThan(0);
+    quebras.forEach(q => {
+      expect(q.style.display).toBe('block');
+      expect(parseFloat(q.style.height || '0')).toBe(0);
+      expect(parseFloat(q.style.lineHeight || '0')).toBe(0);
+      expect(q.querySelector('br')).not.toBeNull();
+    });
+  });
+
+  it('o destaque do campo pinta também os itens de bloco (verde visível)', () => {
+    const documento = montarDocumento(VALOR_CRONOGRAMA, {}, {
+      id: 'periodo_faturamento',
+      timestamp: Date.now(),
+      origem: 'painel',
+    });
+
+    const variavel = documento.querySelector<HTMLElement>('[data-vars="periodo_faturamento"]');
+    expect(variavel?.className).toContain('emerald');
+
+    // Os itens são `display:block` dentro de um span inline: sem a classe neles,
+    // o fundo verde do span externo não apareceria atrás dos itens.
+    const itens = [...(variavel?.querySelectorAll<HTMLElement>(':scope > span[style*="block"]') || [])].filter(
+      el => el.getAttribute('data-word-type') !== 'soft-paragraph-break'
+    );
+    expect(itens.length).toBeGreaterThan(0);
+    itens.forEach(item => expect(item.className).toContain('emerald'));
   });
 });

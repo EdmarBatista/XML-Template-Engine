@@ -252,3 +252,60 @@ describe('markup do valor da variável — quebras de linha', () => {
     expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual(['a', 'b']);
   });
 });
+
+describe('markup do valor da variável — <lista> e <item>', () => {
+  const valor = `<lista tipo="letra">
+    <item>der causa à inexecução parcial do contrato;</item>
+    <item>der causa à inexecução total do contrato;</item>
+  </lista>`;
+
+  it('cada <item> vira um bloco recuado, com rótulo local alpha', () => {
+    const blocos = parsearValorMarkup(valor)!;
+    expect(blocos.map(b => b.runs.map(r => r.texto).join(''))).toEqual([
+      'der causa à inexecução parcial do contrato;',
+      'der causa à inexecução total do contrato;',
+    ]);
+    expect(blocos.every(b => b.lista && b.emSecao && b.tipo === 'alpha' && b.nivel === 1)).toBe(true);
+    // Lista numerada: sem marcador literal (o rótulo a./b. é contado no render).
+    expect(blocos.every(b => b.marcador === undefined)).toBe(true);
+  });
+
+  it('lista sem tipo usa marcador de bolinha', () => {
+    const blocos = parsearValorMarkup('<lista><item>um</item><item>dois</item></lista>')!;
+    expect(blocos.map(b => b.marcador)).toEqual(['•', '•']);
+    expect(blocos.every(b => b.lista && b.tipo === 'numero')).toBe(true);
+  });
+
+  it('lista numerada="true" numera 1., 2. (tipo numero, sem bolinha)', () => {
+    const blocos = parsearValorMarkup('<lista numerada="true"><item>um</item></lista>')!;
+    expect(blocos[0].tipo).toBe('numero');
+    expect(blocos[0].marcador).toBeUndefined();
+  });
+
+  it('aceita romano e romano_maiusculo', () => {
+    expect(parsearValorMarkup('<lista tipo="romano"><item>um</item></lista>')![0].tipo).toBe('romano');
+    expect(parsearValorMarkup('<lista tipo="romano_maiusculo"><item>um</item></lista>')![0].tipo).toBe(
+      'romano-maiusculo'
+    );
+  });
+
+  it('itens de lista não consomem a numeração do documento', () => {
+    expect(contarQuebrasNumeradas(valor)).toBe(0);
+    // Já a linha irmã depois da lista continua consumindo um número.
+    expect(contarQuebrasNumeradas(`${valor}\nlinha irmã`)).toBe(1);
+  });
+
+  it('lista aninhada acrescenta um nível de recuo', () => {
+    const blocos = parsearValorMarkup(
+      '<lista tipo="letra"><item>um<lista tipo="romano"><item>um.a</item></lista></item></lista>'
+    )!;
+    expect(blocos.map(b => b.nivel)).toEqual([1, 2]);
+  });
+
+  it('texto ao redor da lista continua sendo bloco normal', () => {
+    const blocos = parsearValorMarkup(`antes ${valor} depois`)!;
+    expect(blocos[0].lista).toBeUndefined();
+    expect(blocos[0].emSecao).toBe(false);
+    expect(blocos[blocos.length - 1].runs[0].texto).toBe('depois');
+  });
+});

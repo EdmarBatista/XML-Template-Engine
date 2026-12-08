@@ -453,6 +453,13 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
     // Número do próprio parágrafo (ex.: "3.1."): é a base do subnúmero dos itens.
     const prefixoSecao = String(numeracaoInfo?.prefixoNum || '').replace(/\.$/, '');
 
+    // Destaque do campo nos itens de bloco: o span externo é inline e não pinta
+    // fundo atrás de filhos de bloco (itens com recuo), então cada item recebe a
+    // mesma marca para o verde aparecer quando o campo está em foco.
+    const destaqueItem = isHighlighted
+      ? 'bg-emerald-200 dark:bg-emerald-950/70 text-emerald-950 dark:text-emerald-200 rounded'
+      : undefined;
+
     // Subitens de <secao>: contador por nível, reiniciando os níveis internos.
     const contadorSecao: Record<number, number> = {};
     // Rótulos locais (alpha/romano), por tipo e nível.
@@ -473,9 +480,10 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
 
     return blocos.map((bloco, idx) => {
       const ehSecao = Boolean(bloco.emSecao);
+      const ehItemLista = Boolean(bloco.lista);
 
-      // Só a primeira linha SEM seção continua na frase do parágrafo.
-      if (idx === 0 && !ehSecao) {
+      // Só a primeira linha SEM seção e SEM lista continua na frase do parágrafo.
+      if (idx === 0 && !ehSecao && !ehItemLista) {
         return <React.Fragment key={`${id}_mk_0`}>{renderRuns(bloco.runs, `${id}_mk_r0`)}</React.Fragment>;
       }
 
@@ -483,7 +491,23 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       let literal = false;
       let recuoCm = 0;
 
-      if (ehSecao) {
+      if (ehItemLista) {
+        const nivel = Math.max(1, bloco.nivel || 1);
+        // Item de lista: mesmo recuo do marcador da <lista> do modelo (0,5 cm
+        // por nível). O rótulo é literal — a lista não usa a numeração do
+        // documento — e conta dentro da própria lista: a), i), 1)…
+        recuoCm = nivel * 0.5;
+        literal = true;
+        if (bloco.marcador) {
+          rotulo = bloco.marcador;
+        } else {
+          const chave = `lista:${bloco.tipo}:${nivel}`;
+          contadorLocal[chave] = (contadorLocal[chave] || 0) + 1;
+          // Sufixo "." igual ao marcador nativo da lista do modelo (a., i., 1.)
+          // na tela, no Word e no PDF.
+          rotulo = `${formatarRotuloSecao(contadorLocal[chave], bloco.tipo)}.`;
+        }
+      } else if (ehSecao) {
         const nivel = Math.max(1, bloco.nivel || 1);
         // Item de <secao> fica um degrau abaixo do parágrafo (0,5 cm por nível).
         recuoCm = nivel * 0.5;
@@ -538,10 +562,28 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
       if (recuoCm > 0) {
         return (
           <React.Fragment key={`${id}_mk_${idx}`}>
-            <span data-word-type="soft-paragraph-break" {...atributosQuebra}>
+            {/*
+              Marcador da quebra. O Word e o PDF leem os `data-word-*` DESTE
+              elemento para abrir o parágrafo e escrever o rótulo, então ele
+              continua no DOM. Mas ele não pode desenhar linha vazia: o item
+              abaixo já é um bloco, e o `<br>` inline entre dois blocos criava
+              uma caixa de linha vazia — era o que fazia o subitem do valor
+              "respirar" mais que um item de `<lista>`.
+            */}
+            <span
+              data-word-type="soft-paragraph-break"
+              {...atributosQuebra}
+              style={{ display: 'block', height: 0, lineHeight: 0, fontSize: 0, overflow: 'hidden' }}
+            >
               <br />
             </span>
-            <span style={{ display: 'block', marginLeft: `${recuoCm}cm` }}>
+            <span
+              // O span externo é inline e os itens são blocos: fundo de inline não
+              // pinta atrás de filhos de bloco. Sem a classe aqui, o destaque verde
+              // do campo fica invisível em valores com `<secao>`/`<lista>`.
+              className={destaqueItem}
+              style={{ display: 'block', marginLeft: `${recuoCm}cm` }}
+            >
               {numEl}
               {renderRuns(bloco.runs, `${id}_mk_r${idx}`)}
             </span>

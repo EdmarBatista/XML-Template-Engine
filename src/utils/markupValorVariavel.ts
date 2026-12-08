@@ -11,6 +11,12 @@
  *   - `<secao tipo="alpha">`        → bloco com rótulo local a), b), c)… (não consome a contagem)
  *   - `<p>`                         → delimita um bloco dentro da seção
  *   - `<br>`                        → quebra de linha sem numeração
+ *   - `<lista tipo="letra">`        → lista: cada `<item>` vira um item recuado em
+ *                                     0,5 cm, com rótulo local a), b)… (ou i), ii)…,
+ *                                     I), II), 1), 2) conforme o `tipo`), sem consumir
+ *                                     a numeração do documento
+ *   - `<lista>` sem `tipo`          → lista de bolinha (marcador •)
+ *   - `<item>`                      → um item da `<lista>` aberta
  *
  *   Runs (formatação)
  *   - `<b>` / `<strong>`            → negrito
@@ -68,16 +74,24 @@ export interface BlocoMarkup {
   nivel: number;
   /** O bloco nasceu dentro de um `<secao>` explícito (item com subnúmero). */
   emSecao?: boolean;
+  /**
+   * O bloco nasceu de um `<item>` de `<lista>` do valor. Recebe rótulo local
+   * (a), i), 1)…) contado dentro da própria lista — nunca o subnúmero do
+   * parágrafo — e o mesmo recuo/ritmo de um item de `<lista>` do modelo.
+   */
+  lista?: boolean;
+  /** Marcador literal quando a lista não é numerada (ex.: `•`). */
+  marcador?: string;
   runs: RunMarkup[];
 }
 
 const TAGS_INLINE = new Set([
   'b', 'strong', 'i', 'em', 'u', 's', 'del', 'strike', 'mark', 'sup', 'sub', 'cor',
 ]);
-const TAGS_BLOCO = new Set(['secao', 'p', 'br']);
+const TAGS_BLOCO = new Set(['secao', 'p', 'br', 'lista', 'item']);
 /** Tags reconhecidas: só nelas o valor é tratado como markup. */
 const RE_TEM_MARKUP =
-  /<\s*\/?\s*(?:secao|p|b|strong|i|em|u|s|del|strike|mark|sup|sub|cor|br)\b[^>]*>/i;
+  /<\s*\/?\s*(?:lista|item|secao|p|b|strong|i|em|u|s|del|strike|mark|sup|sub|cor|br)\b[^>]*>/i;
 const RE_TAG = /<\s*(\/?)\s*([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)\s*(\/?)\s*>/g;
 
 const ENTIDADES: Record<string, string> = {
@@ -121,6 +135,36 @@ function tipoDoBloco(atributos: string): TipoRotulo {
   return normalizarFormatoSecao(lerAtributo(atributos, 'tipo'));
 }
 
+interface ListaAberta {
+  tipo: TipoRotulo;
+  /** `true` quando o item recebe rótulo (a), i), 1)…); `false` para bolinha. */
+  comMarcador: boolean;
+}
+
+/**
+ * Lê a `<lista>` aberta no valor, com a mesma semântica da `<lista>` do modelo:
+ *
+ * - `tipo="letra"`            → a), b), c)…
+ * - `tipo="romano"`           → i), ii), iii)…
+ * - `tipo="romano_maiusculo"` → I), II), III)…
+ * - `tipo="numero"` / `numerada="true"` → 1), 2), 3)…
+ * - sem `tipo` (e sem `numerada`) → marcador de bolinha
+ */
+function formatoDaLista(atributos: string): ListaAberta {
+  const tipoBruto = lerAtributo(atributos, 'tipo');
+  if (tipoBruto) return { tipo: normalizarFormatoSecao(tipoBruto), comMarcador: true };
+
+  const numerada = (
+    lerAtributo(atributos, 'numerada') ??
+    lerAtributo(atributos, 'numerado') ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const ligada = numerada === 'true' || numerada === '1' || numerada === 'sim';
+  return { tipo: 'numero', comMarcador: ligada };
+}
+
 /** Índice 0 → "a)", 25 → "z)", 26 → "aa)". */
 export function rotuloAlfabetico(indice: number): string {
   return `${letraAlfabetica(indice)})`;
@@ -155,6 +199,11 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
    * bloco e de tudo que estiver aninhado nele; o tamanho da pilha é o nível.
    */
   const pilhaSecoes: boolean[] = [];
+  /**
+   * Pilha das `<lista>` abertas. Cada `<item>` nasce como um bloco recuado, com
+   * rótulo local contado dentro da própria lista (nunca o subnúmero do parágrafo).
+   */
+  const pilhaListas: ListaAberta[] = [];
 
   const estiloAtual = (): RunMarkup => ({
     texto: '',
@@ -170,16 +219,33 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
 
   const nivelAtual = () => Math.max(1, pilhaSecoes.length);
   const numeracaoHerdada = () => pilhaSecoes.every(Boolean);
+  const listaAberta = (): ListaAberta | null => pilhaListas[pilhaListas.length - 1] ?? null;
 
   const iniciarBloco = (numeradoForcado?: boolean): BlocoMarkup => {
     if (!atual) {
-      atual = {
-        numerado: numeradoForcado ?? (numeradoAtual && numeracaoHerdada()),
-        tipo: tipoAtual,
-        nivel: nivelAtual(),
-        emSecao: pilhaSecoes.length > 0,
-        runs: [],
-      };
+      const lista = listaAberta();
+      if (lista) {
+        // Item de `<lista>`: recuo de 0,5 cm por nível (o mesmo da lista do
+        // modelo) e rótulo contado dentro da própria lista — nunca o subnúmero
+        // do parágrafo. Lista sem `tipo`/`numerada` recebe a bolinha.
+        atual = {
+          numerado: true,
+          tipo: lista.tipo,
+          nivel: Math.max(1, pilhaSecoes.length + pilhaListas.length),
+          emSecao: true,
+          lista: true,
+          ...(lista.comMarcador ? {} : { marcador: '•' }),
+          runs: [],
+        };
+      } else {
+        atual = {
+          numerado: numeradoForcado ?? (numeradoAtual && numeracaoHerdada()),
+          tipo: tipoAtual,
+          nivel: nivelAtual(),
+          emSecao: pilhaSecoes.length > 0,
+          runs: [],
+        };
+      }
     }
     return atual;
   };
@@ -285,6 +351,25 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
 
     if (nome === 'p') {
       // `<p>` apenas delimita blocos; quem define numeração é a <secao> que o contém.
+      fecharBloco();
+      continue;
+    }
+
+    if (nome === 'lista') {
+      // `<lista>` abre/fecha um contexto de itens: cada `<item>` dentro dela é um
+      // bloco recuado com rótulo local (o mesmo desenho da lista do modelo).
+      fecharBloco();
+      if (fechamento === '/') {
+        pilhaListas.pop();
+      } else {
+        pilhaListas.push(formatoDaLista(atributos));
+      }
+      continue;
+    }
+
+    if (nome === 'item') {
+      // Um `<item>` = uma linha: fechar o anterior e deixar o próximo texto abrir
+      // o bloco novo (que já nasce dentro do contexto da lista).
       fecharBloco();
       continue;
     }
