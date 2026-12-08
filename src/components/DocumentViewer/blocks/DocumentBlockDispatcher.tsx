@@ -62,7 +62,7 @@ export function renderDocumentAstBlocks(
     childInlineNodes: AstNode[],
     childPath: string = 'inline',
     childCtxLocal?: ContextoLocal,
-    numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number } }
+    numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number }; prefixoNum?: string }
   ) => renderInlineAstNodes(childInlineNodes, childPath, childCtxLocal, { ...ctx, numeracaoInfo });
 
   const selfRenderBlocks = (

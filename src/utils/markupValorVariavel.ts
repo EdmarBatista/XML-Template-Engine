@@ -66,6 +66,8 @@ export interface BlocoMarkup {
    * (7.10.3.1.) e recuo de 0,5 cm por nível.
    */
   nivel: number;
+  /** O bloco nasceu dentro de um `<secao>` explícito (item com subnúmero). */
+  emSecao?: boolean;
   runs: RunMarkup[];
 }
 
@@ -175,6 +177,7 @@ export function parsearValorMarkup(valor: unknown): BlocoMarkup[] | null {
         numerado: numeradoForcado ?? (numeradoAtual && numeracaoHerdada()),
         tipo: tipoAtual,
         nivel: nivelAtual(),
+        emSecao: pilhaSecoes.length > 0,
         runs: [],
       };
     }
@@ -319,9 +322,8 @@ export function contarQuebrasNumeradas(valor: unknown): number {
 
   const blocos = parsearValorMarkup(valor);
   if (blocos) {
-    // Só o nível mais raso entre as continuações consome a numeração do documento;
-    // os níveis internos recebem subnúmero (7.10.3.1.) derivado do rótulo do pai.
-    // O invólucro <secao> que embrulha o valor inteiro não conta como nível.
+    // Itens de `<secao>` recebem subnúmero do parágrafo; apenas as linhas sem seção
+    // consomem a numeração do documento.
     return contarConsumidoresDeNumero(blocos);
   }
 
@@ -344,15 +346,12 @@ export function analisarNiveisDosBlocos(blocos: BlocoMarkup[]): {
   nivelBase: number;
   consumidores: number;
 } {
-  const continuacoes = blocos
-    .slice(1)
-    .filter(b => b.numerado && b.tipo === 'numero');
-  if (continuacoes.length === 0) return { nivelBase: 1, consumidores: 0 };
-  const nivelBase = Math.min(...continuacoes.map(b => b.nivel));
-  return {
-    nivelBase,
-    consumidores: continuacoes.filter(b => b.nivel === nivelBase).length,
-  };
+  // Blocos de `<secao>` recebem subnúmero local derivado do número do parágrafo;
+  // só as linhas SEM seção (irmãs do parágrafo) consomem a numeração do documento.
+  const continuacoes = blocos.filter(
+    (b, i) => !b.emSecao && i > 0 && b.numerado && b.tipo === 'numero'
+  );
+  return { nivelBase: 1, consumidores: continuacoes.length };
 }
 
 /** Contagem usada internamente por `contarQuebrasNumeradas`. */

@@ -36,22 +36,23 @@ const SNIPPETS_FORMATO: Snippet[] = [
 
 const SNIPPETS_BLOCO: Snippet[] = [
   {
+    // Sem <p>: o texto digitado já vira linha numerada; o <p> só poluía o valor.
     rotulo: '1)',
     titulo: 'Subitem numerado <secao>',
-    abre: '<secao><p>',
-    fecha: '</p></secao>',
+    abre: '<secao>',
+    fecha: '</secao>',
   },
   {
     rotulo: 'a)',
     titulo: 'Subitem alfabético <secao tipo="alpha">',
-    abre: '<secao tipo="alpha"><p>',
-    fecha: '</p></secao>',
+    abre: '<secao tipo="alpha">',
+    fecha: '</secao>',
   },
   {
     rotulo: 'sem nº',
     titulo: 'Subitem sem número <secao numerar="false">',
-    abre: '<secao numerar="false"><p>',
-    fecha: '</p></secao>',
+    abre: '<secao numerar="false">',
+    fecha: '</secao>',
   },
 ];
 

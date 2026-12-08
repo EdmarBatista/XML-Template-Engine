@@ -29,7 +29,7 @@ export interface ProcessarTextoOptions {
   variaveisVermelhasWord: boolean;
   fontScale: number;
   comentarios?: import('../../../types').WordComment[];
-  numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number } };
+  numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number }; prefixoNum?: string };
 }
 
 export function processarTextoComVariaveis({

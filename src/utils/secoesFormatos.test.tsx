@@ -162,7 +162,8 @@ describe('<secao tipo="romano"> dentro do valor digitado', () => {
     );
     const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
 
-    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['i)', 'ii)', 'I)']);
+    // O lead também é item de <secao> (subnúmero do parágrafo); os romanos têm rótulo local.
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.1.1.', 'i)', 'ii)', 'I)']);
     expect(quebras.every(q => q.getAttribute('data-word-num-literal') === 'true')).toBe(true);
   });
 });

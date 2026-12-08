@@ -74,11 +74,16 @@ describe('markup do valor da variável — blocos', () => {
 });
 
 describe('markup do valor da variável — contagem das quebras numeradas', () => {
-  it('conta só os blocos numerados depois do primeiro', () => {
-    // 1º bloco fica na linha do parágrafo; os demais é que consomem número.
+  it('itens de <secao> não consomem a numeração do documento', () => {
+    // Eles recebem subnúmero derivado do número do parágrafo (3.1.1, 3.1.2…).
     const valor =
       '<secao><p>um</p></secao><secao><p>dois</p></secao><secao numerar="false"><p>sem número</p></secao><secao><p>três</p></secao>';
-    expect(contarQuebrasNumeradas(valor)).toBe(2);
+    expect(contarQuebrasNumeradas(valor)).toBe(0);
+  });
+
+  it('só as linhas SEM <secao> consomem número (irmãs do parágrafo)', () => {
+    const valor = 'linha 1\nlinha 2\n<secao><p>item</p></secao>';
+    expect(contarQuebrasNumeradas(valor)).toBe(1);
   });
 
   it('mantém o comportamento antigo para texto com quebras de linha', () => {
@@ -124,10 +129,10 @@ describe('markup do valor da variável — <secao tipo="alpha">', () => {
     expect(rotuloAlfabetico(26)).toBe('aa)');
   });
 
-  it('não consome numeração do documento (contagem só dos blocos numéricos)', () => {
+  it('itens com rótulo local também não consomem a numeração do documento', () => {
     const valor =
       '<secao tipo="alpha"><p>um</p></secao><secao tipo="alpha"><p>dois</p></secao><secao><p>três</p></secao>';
-    expect(contarQuebrasNumeradas(valor)).toBe(1);
+    expect(contarQuebrasNumeradas(valor)).toBe(0);
   });
 
   it('aceita tipo romano e romano-maiusculo', () => {
@@ -190,13 +195,12 @@ describe('markup do valor da variável — <secao> aninhada (subníveis)', () =>
     expect(blocos.map(b => b.nivel)).toEqual([1, 2, 1, 2, 3]);
   });
 
-  it('o invólucro <secao> não desloca os itens para subnível na contagem', () => {
-    // Base = nível 1 (itens dentro do invólucro); o aninhado não consome número.
+  it('registra a profundidade e não consome número do documento', () => {
     const valor =
       '<secao><p>lead</p><secao><p>a</p></secao><p>b</p><secao><p>c</p></secao></secao>';
     const blocos = parsearValorMarkup(valor)!;
     expect(blocos.map(b => b.nivel)).toEqual([1, 2, 1, 2]);
-    expect(contarQuebrasNumeradas(valor)).toBe(1);
+    expect(contarQuebrasNumeradas(valor)).toBe(0);
   });
 
   it('numerar="false" em um nível desliga a numeração dos descendentes', () => {
@@ -215,11 +219,10 @@ describe('markup do valor da variável — <secao> aninhada (subníveis)', () =>
     expect(parsearValorMarkup('<secao numerar="true"><p>x</p></secao>')![0].numerado).toBe(true);
   });
 
-  it('analisarNiveisDosBlocos devolve base e consumidores', () => {
-    const blocos = parsearValorMarkup(
-      '<secao><p>lead</p><secao><p>a</p></secao><secao><p>b</p></secao><secao><p>c</p><secao><p>c1</p></secao></secao></secao>'
-    )!;
-    expect(analisarNiveisDosBlocos(blocos)).toEqual({ nivelBase: 2, consumidores: 3 });
+  it('analisarNiveisDosBlocos conta só as linhas sem <secao>', () => {
+    const blocos = parsearValorMarkup('lead\n<secao><p>a</p></secao>\ntexto solto')!;
+    // "lead" é a primeira linha (inline); "texto solto" é a irmã que consome número.
+    expect(analisarNiveisDosBlocos(blocos)).toEqual({ nivelBase: 1, consumidores: 1 });
   });
 });
 

@@ -9,7 +9,7 @@ import { normalizarAlinhamento } from '../../../utils/alinhamento';
 import { AstNode, NumberingContext, ContextoLocal, DadosDocumento } from '../../../types';
 import { dividirEmLinhas } from '../../../utils/paragraphs';
 import { calcularRecuoHierarquicoCm } from '../../../utils/domDocumentExtractor';
-import { contarQuebrasNumeradas, resolverVariaveisEmValor } from '../../../utils/markupValorVariavel';
+import { contarQuebrasNumeradas, parsearValorMarkup, resolverVariaveisEmValor } from '../../../utils/markupValorVariavel';
 
 export interface DocumentParagraphNodeProps {
   /** Nós AST que compõem o corpo do parágrafo */
@@ -31,7 +31,7 @@ export interface DocumentParagraphNodeProps {
     inlineNodes: AstNode[],
     path: string,
     contextoLocal?: ContextoLocal,
-    numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number } }
+    numeracaoInfo?: { contextoNumeracao?: NumberingContext; effectiveNivel: number; nivelBase: number; isNumerado: boolean; extraNumbers?: string[]; extraNumbersState?: { currentIndex: number }; prefixoNum?: string }
   ) => React.ReactNode[];
   /** Escopo local de variáveis (ex: repetições foreach) */
   contextoLocal?: ContextoLocal;
@@ -77,6 +77,9 @@ export function renderDocumentParagraphNodes({
 
   linhas.forEach((linha, li) => {
     let prefixoNum = '';
+    // Algum valor desta linha traz <secao>? Nesse caso o Word não pode numerar
+    // nativamente o parágrafo: os rótulos (3.1.1, 3.1.2…) são texto do renderizador.
+    let temSecoesNoValor = false;
 
     // A numeração do parágrafo vem só do contexto: dentro de uma seção com
     // numeração ativa, os parágrafos do nível de conteúdo são numerados.
@@ -97,10 +100,9 @@ export function renderDocumentParagraphNodes({
               const varName = m.replace(/\{\{|\}\}/g, '').split('|')[0].trim();
               const val = escopo[varName] !== undefined ? escopo[varName] : obterValorPorCaminho(escopo, varName);
               if (typeof val === 'string') {
-                // Conta só as quebras que recebem número: markup (<secao numerar="false">,
-                // tipo="alpha", <br>) não consome número da hierarquia. O valor é resolvido
-                // antes porque {{outra_variavel}} pode trazer quebras próprias.
-                extraLineBreaks += contarQuebrasNumeradas(resolverVariaveisEmValor(val, escopo));
+                const resolvido = resolverVariaveisEmValor(val, escopo);
+                extraLineBreaks += contarQuebrasNumeradas(resolvido);
+                if (parsearValorMarkup(resolvido)?.some(b => b.emSecao)) temSecoesNoValor = true;
               }
             });
           }
@@ -108,7 +110,9 @@ export function renderDocumentParagraphNodes({
         if ((n.tipo === 'var' || n.tipo === 'variavel') && n.atributos?.id && escopo) {
           const val = escopo[n.atributos.id] !== undefined ? escopo[n.atributos.id] : obterValorPorCaminho(escopo, n.atributos.id);
           if (typeof val === 'string') {
-            extraLineBreaks += contarQuebrasNumeradas(resolverVariaveisEmValor(val, escopo));
+            const resolvido = resolverVariaveisEmValor(val, escopo);
+            extraLineBreaks += contarQuebrasNumeradas(resolvido);
+            if (parsearValorMarkup(resolvido)?.some(b => b.emSecao)) temSecoesNoValor = true;
           }
         }
         if (n.filhos && Array.isArray(n.filhos)) {
@@ -136,6 +140,7 @@ export function renderDocumentParagraphNodes({
         data-word-level={effectiveNivel}
         data-word-align={alinhamento}
         data-word-numerado={prefixoNum ? 'true' : 'false'}
+        {...(prefixoNum && temSecoesNoValor ? { 'data-word-num-literal': 'true' } : {})}
         data-word-indent-cm={recuoParagrafoCm}
         className={`text-slate-800 dark:text-slate-200 my-2 leading-relaxed select-text ${alignClass} relative group`}
         style={{
@@ -146,7 +151,7 @@ export function renderDocumentParagraphNodes({
         {prefixoNum && (
           <span data-word-num="true" data-num-prefix="true" className="font-bold mr-2 text-slate-900 dark:text-slate-100">{prefixoNum}</span>
         )}
-        {renderInlineNodes(linha, `${pPath}_inline_${li}`, contextoLocal, { contextoNumeracao, effectiveNivel, nivelBase: nivel, isNumerado: shouldNumber, extraNumbers: [...extraNumbers] })}
+        {renderInlineNodes(linha, `${pPath}_inline_${li}`, contextoLocal, { contextoNumeracao, effectiveNivel, nivelBase: nivel, isNumerado: shouldNumber, extraNumbers: [...extraNumbers], prefixoNum })}
         
         {comentariosLinha.length > 0 && (
           <span className="inline-flex items-center ml-2 align-middle">

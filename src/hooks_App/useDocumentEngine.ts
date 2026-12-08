@@ -49,6 +49,14 @@ function indiceDoTemplate(lista: TemplateItem[], xml: string, id?: string): numb
   return lista.findIndex(t => t.xml === xml);
 }
 
+// Ids de template customizado: o contador evita colisão quando dois imports caem no
+// mesmo milissegundo (tests paralelos e duplo clique davam o mesmo `custom-<ts>`).
+let contadorIdsTemplate = 0;
+function novoIdTemplate(): string {
+  contadorIdsTemplate += 1;
+  return `custom-${Date.now()}-${contadorIdsTemplate}`;
+}
+
 export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocumentEngineProps) {
   // Lista de templates customizados
   const [customTemplates, setCustomTemplates] = React.useState<TemplateItem[]>(() =>
@@ -214,7 +222,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         } else {
           // Modelo nativo editado (ou customizado ainda não persistido): vira cópia própria
           targetTemplate = {
-            id: 'custom-' + Date.now(),
+            id: novoIdTemplate(),
             nome: nomeFinal,
             descricao: isDefault
               ? `Cópia personalizada de ${currentTemplate.nome}`
@@ -285,7 +293,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
           indexExistente >= 0
             ? lista[indexExistente]
             : {
-                id: 'custom-' + Date.now(),
+                id: novoIdTemplate(),
                 nome: nomeLimpo,
                 descricao: 'Modelo personalizado importado',
                 categoria: 'Personalizados',
@@ -392,7 +400,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
             : [
                 ...lista,
                 {
-                  id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                  id: novoIdTemplate(),
                   nome: nomeLimpo,
                   descricao: 'Modelo personalizado importado',
                   categoria: 'Personalizados',

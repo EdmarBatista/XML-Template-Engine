@@ -61,7 +61,7 @@ describe('TagsValorToolbar', () => {
     fireEvent.click(
       document.querySelector('button[title*="alfabético"]') as HTMLElement
     );
-    expect(campo.value).toBe('<secao tipo="alpha"><p></p></secao>');
+    expect(campo.value).toBe('<secao tipo="alpha"></secao>');
   });
 
   it('usa insertText para manter o Ctrl+Z nativo', () => {

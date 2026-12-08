@@ -109,11 +109,9 @@ describe('valor de variável com tags — renderização', () => {
     const documento = montarDocumento();
     const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
 
-    expect(quebras).toHaveLength(2);
-    // O bloco <secao numerar="false"> não consome número da hierarquia.
-    expect(quebras[0].getAttribute('data-word-num')).toBe('');
-    // Já o bloco <secao> seguinte recebe o próximo número.
-    expect(quebras[1].getAttribute('data-word-num')).toMatch(/\d/);
+    // <secao> no valor = subitem do parágrafo (1.1.1, 1.1.2…); o sem número fica sem.
+    expect(quebras).toHaveLength(3);
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.1.1.', '', '1.1.2.']);
   });
 
   it('formata negrito, itálico e sublinhado dentro do bloco', () => {
@@ -165,9 +163,13 @@ describe('valor de variável com tags — exportação', () => {
     const zip = await JSZip.loadAsync(await blob.arrayBuffer());
     const xml = await zip.file('word/document.xml')!.async('string');
 
-    expect(paragrafoComTexto(xml, 'entrega e aceite do levantamento cadastral')).toContain('<w:numPr');
+    // Com <secao> no valor, o parágrafo usa rótulos literais (subnúmero não existe no
+    // numbering.xml) — nenhum chunk recebe numPr.
+    const primeiro = paragrafoComTexto(xml, 'entrega e aceite do levantamento cadastral');
+    expect(primeiro).not.toContain('<w:numPr');
+    expect(primeiro).toContain('1.1.1.');
     expect(paragrafoComTexto(xml, 'texto sem número')).not.toContain('<w:numPr');
-    expect(paragrafoComTexto(xml, 'preliminar')).toContain('<w:numPr');
+    expect(paragrafoComTexto(xml, 'preliminar')).toContain('1.1.2.');
   });
 
   it('PDF: mantém textos e os runs formatados', async () => {
@@ -255,8 +257,8 @@ describe('valor com tags — <secao tipo="alpha">', () => {
     const documento = montarDocumento(VALOR_ALPHA);
     const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
 
-    expect(quebras).toHaveLength(2);
-    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['a)', 'b)']);
+    expect(quebras).toHaveLength(3);
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['a)', 'b)', 'c)']);
     expect(quebras.every(q => q.getAttribute('data-word-num-literal') === 'true')).toBe(true);
   });
 
@@ -268,7 +270,7 @@ describe('valor com tags — <secao tipo="alpha">', () => {
 
     const segundo = paragrafoComTexto(xml, 'segundo');
     expect(segundo).not.toContain('<w:numPr');
-    expect(segundo).toContain('a)');
+    expect(segundo).toContain('b)');
   });
 });
 
@@ -305,16 +307,17 @@ describe('valor com tags — <secao> aninhada (subníveis)', () => {
     const documento = montarDocumento(VALOR_NINHO);
     const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
 
-    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.2.', '1.3.', '1.4.', '1.4.1.']);
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual([
+      '1.1.1.', '1.1.1.1.', '1.1.1.2.', '1.1.1.3.', '1.1.1.3.1.',
+    ]);
 
-    // Só o subnível tem recuo; o invólucro <secao> não desloca os itens.
-    expect(quebras.slice(0, 3).map(q => q.getAttribute('data-word-indent-cm'))).toEqual([null, null, null]);
-    expect(quebras[3].getAttribute('data-word-indent-cm')).toBe('0.5');
-    expect(quebras[3].getAttribute('data-word-num-literal')).toBe('true');
+    // Item de <secao> fica um degrau abaixo do parágrafo (0,5 cm por nível).
+    expect(quebras.map(q => q.getAttribute('data-word-indent-cm'))).toEqual(['0.5', '1', '1', '1', '1.5']);
+    expect(quebras.every(q => q.getAttribute('data-word-num-literal') === 'true')).toBe(true);
 
     const recuado = [...documento.querySelectorAll<HTMLElement>('span[style*="margin-left"]')];
-    expect(recuado.map(e => e.style.marginLeft)).toEqual(['0.5cm']);
-    expect(recuado[0].textContent).toContain('c1');
+    expect(recuado.map(e => e.style.marginLeft)).toEqual(['0.5cm', '1cm', '1cm', '1cm', '1.5cm']);
+    expect(recuado[0].textContent).toContain('lead');
   });
 
   it('Word: aplica recuo ao bloco aninhado e mantém o rótulo literal', async () => {
@@ -333,11 +336,12 @@ describe('valor com tags — <secao> aninhada (subníveis)', () => {
     const base = paragrafoComTexto(xml, 'lead');
     const filho = paragrafoComTexto(xml, 'c1');
 
-    expect(indentDe(base)).toBe(0);
-    expect(indentDe(filho)).toBeGreaterThan(indentDe(base));
+    expect(indentDe(base)).toBe(284); // 0,5 cm
+    expect(indentDe(filho)).toBe(851); // 0,5 + 1,0 cm
     // Subnúmero não existe no numbering.xml: sai como texto, sem numPr.
+    expect(base).not.toContain('<w:numPr');
     expect(filho).not.toContain('<w:numPr');
-    expect(filho).toContain('1.4.1.');
+    expect(filho).toContain('1.1.1.3.1.');
   });
 
   it('PDF: divide o parágrafo e recua o bloco aninhado', async () => {
@@ -356,15 +360,15 @@ describe('valor com tags — <secao> aninhada (subníveis)', () => {
     const itemCom = (termo: string) =>
       itens.find(i => JSON.stringify(i.text).includes(termo));
 
-    const pai = itemCom('1.4.');
+    const pai = itemCom('lead');
     const filho = itemCom('c1');
 
     expect(pai, 'bloco do item pai não encontrado').toBeDefined();
     expect(filho, 'bloco do subnível não encontrado').toBeDefined();
     expect(filho!.margin![0]).toBeGreaterThan(pai!.margin![0]);
 
-    // O subnúmero sai uma vez só (já foi duplicado: "1.4.1. 1.4.1.").
-    const ocorrencias = (JSON.stringify(docDefinition).match(/1\.4\.1\./g) || []).length;
+    // O subnúmero sai uma vez só (já foi duplicado no PDF).
+    const ocorrencias = (JSON.stringify(docDefinition).match(/1\.1\.1\.3\.1\./g) || []).length;
     expect(ocorrencias).toBe(1);
   });
 });
@@ -379,7 +383,7 @@ describe('valor com tags — quebras de linha', () => {
     const documento = montarDocumento(VALOR);
     const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
 
-    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.2.', '1.3.', '1.4.']);
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.1.1.', '1.2.', '1.3.', '1.4.']);
 
     const texto = documento.textContent || '';
     expect(texto).toContain('(v) análise.');
@@ -399,6 +403,23 @@ describe('valor com tags — quebras de linha', () => {
 
     expect(paragrafoComTexto(xml, 'A contratada.')).not.toContain('<w:br/>');
     expect(paragrafoComTexto(xml, 'O cronograma físico.')).not.toContain('<w:br/>');
-    expect(paragrafoComTexto(xml, 'A contratada.')).toContain('<w:numPr');
+    // O parágrafo usa rótulos literais (tem <secao>), então sem numPr.
+    expect(paragrafoComTexto(xml, 'A contratada.')).not.toContain('<w:numPr');
+    expect(paragrafoComTexto(xml, 'A contratada.')).toContain('1.3.');
+  });
+});
+
+describe('valor com parágrafos separados por linha em branco', () => {
+  it('numera cada parágrafo dentro de um único <p> (caso descricao_solucao)', () => {
+    const valor =
+      '<secao><p>Primeiro parágrafo.\n\nSegundo parágrafo.\n\nTerceiro parágrafo.</p></secao>';
+    const documento = montarDocumento(valor);
+    const quebras = [...documento.querySelectorAll<HTMLElement>('[data-word-type="soft-paragraph-break"]')];
+
+    expect(quebras.map(q => q.getAttribute('data-word-num'))).toEqual(['1.1.1.', '1.1.2.', '1.1.3.']);
+    const texto = documento.textContent || '';
+    expect(texto).toContain('Primeiro parágrafo.');
+    expect(texto).toContain('Segundo parágrafo.');
+    expect(texto).toContain('Terceiro parágrafo.');
   });
 });
