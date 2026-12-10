@@ -294,7 +294,7 @@ export default function App() {
   }, [isSideBySideEditing, modoLadoALado, sideBySideJsonCode]);
 
   /** Aplica o JSON do editor lateral aos dados do formulário (persistidos pelo efeito de dados). */
-  const aplicarJsonLadoALado = React.useCallback((): boolean => {
+  const aplicarJsonLadoALado = React.useCallback((manterAberto = true): boolean => {
     try {
       const parsed = JSON.parse(sideBySideJsonCode);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -305,7 +305,9 @@ export default function App() {
       const novos = (alvo && typeof alvo === 'object' && !Array.isArray(alvo) ? alvo : parsed) as DadosDocumento;
       setDados(prev => ({ ...prev, ...novos }));
       setSideBySideJsonSalvo(sideBySideJsonCode);
-      showToast('JSON de dados salvo! A edição lado a lado continua aberta.');
+      showToast(
+        decidirSalvarLadoALado('json-dados', sideBySideJsonCode, true, manterAberto).mensagem
+      );
       return true;
     } catch (err) {
       showToast('Erro de sintaxe no JSON: ' + motivoDoErro(err));
@@ -317,9 +319,9 @@ export default function App() {
    * Salva o editor lado a lado conforme o modo: JSON de dados nos `dados`, XML no modelo.
    * É o mesmo caminho do botão "Salvar" e do Ctrl+S (o editor recebe este `onSave`).
    */
-  const salvarLadoALado = React.useCallback((): boolean => {
+  const salvarLadoALado = React.useCallback((manterAberto = true): boolean => {
     if (modoLadoALado === 'json-dados') {
-      return aplicarJsonLadoALado();
+      return aplicarJsonLadoALado(manterAberto);
     }
 
     if (!ladoALadoSujo) return true;
@@ -340,7 +342,7 @@ export default function App() {
 
     // O backup passa a ser o texto SALVO: sem isto, fechar o editor depois de
     // salvar reaplicava o XML de quando ele abriu e o trabalho salvo se perdia.
-    const decisao = decidirSalvarLadoALado('xml', sideBySideXmlCode, true);
+    const decisao = decidirSalvarLadoALado('xml', sideBySideXmlCode, true, manterAberto);
     if (decisao.novoBackupXml !== null) setBackupOriginalXml(decisao.novoBackupXml);
 
     setSideBySideXmlSalvo(sideBySideXmlCode);
@@ -369,7 +371,9 @@ export default function App() {
   const fecharLadoALadoAgora = React.useCallback(
     (acao: AcaoFechamento | null) => {
       if (acao === 'salvar') {
-        if (!salvarLadoALado()) return;
+        // `false` = está fechando: a mensagem não pode dizer que a edição
+        // lado a lado continua aberta.
+        if (!salvarLadoALado(false)) return;
       } else {
         const decisao =
           acao === 'descartar'
@@ -424,7 +428,7 @@ export default function App() {
   // Com o editor lado a lado aberto, Ctrl+S salva o que está nele (XML ou JSON de dados)
   // em vez de baixar um JSON; com o Modal de Modelo aberto, o atalho é do modal.
   useKeyboardShortcuts({
-    onSaveJson: isSideBySideEditing ? salvarLadoALado : handleSaveJson,
+    onSaveJson: isSideBySideEditing ? () => salvarLadoALado() : handleSaveJson,
     onUndo: undo,
     onRedo: redo,
     onToggleModelModal: toggleModelModal,
@@ -656,7 +660,7 @@ export default function App() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={salvarLadoALado}
+                        onClick={() => salvarLadoALado()}
                         className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium shadow-xs transition ${
                           ladoALadoSujo
                             ? 'bg-purple-600 hover:bg-purple-500 text-white'
@@ -694,7 +698,7 @@ export default function App() {
                         onChange={(code) => setSideBySideXmlCode(code)}
                         language="xml"
                         readOnly={false}
-                        onSave={salvarLadoALado}
+                        onSave={() => salvarLadoALado()}
                         placeholder="Edite o XML aqui..."
                       />
                     ) : (
@@ -703,7 +707,7 @@ export default function App() {
                         onChange={(code) => setSideBySideJsonCode(code)}
                         language="json"
                         readOnly={false}
-                        onSave={salvarLadoALado}
+                        onSave={() => salvarLadoALado()}
                         placeholder='{\n  "campo": "valor"\n}'
                       />
                     )}

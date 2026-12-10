@@ -36,20 +36,30 @@ export interface DecisaoSalvar {
 export function decidirSalvarLadoALado(
   modo: ModoLadoALado,
   codigoSalvo: string,
-  tinhaAlteracoes: boolean
+  tinhaAlteracoes: boolean,
+  /**
+   * `true` = o editor continua aberto (botão "Salvar" e Ctrl+S).
+   * `false` = salvamento que precede o fechamento ("Salvar e fechar"): a
+   * mensagem não pode dizer que a edição lado a lado continua aberta.
+   */
+  manterAberto = true
 ): DecisaoSalvar {
   if (!tinhaAlteracoes) return { novoBackupXml: null, mensagem: '' };
 
   if (modo === 'xml') {
     return {
       novoBackupXml: codigoSalvo,
-      mensagem: 'XML salvo! A edição lado a lado continua aberta.',
+      mensagem: manterAberto
+        ? 'XML salvo! A edição lado a lado continua aberta.'
+        : 'XML salvo e editor fechado.',
     };
   }
 
   return {
     novoBackupXml: null,
-    mensagem: 'JSON de dados salvo! A edição lado a lado continua aberta.',
+    mensagem: manterAberto
+      ? 'JSON de dados salvo! A edição lado a lado continua aberta.'
+      : 'JSON de dados salvo e editor fechado.',
   };
 }
 

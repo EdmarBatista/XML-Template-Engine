@@ -94,3 +94,25 @@ describe('diálogo de fechamento (salvar ou descartar?)', () => {
     expect(decisao.mensagem).toBe('Edição de JSON descartada.');
   });
 });
+
+describe('mensagem do salvamento conforme a intenção (XML e JSON)', () => {
+  it('XML: "Salvar e fechar" não pode dizer que a edição continua aberta', () => {
+    const decisao = decidirSalvarLadoALado('xml', '<documento/>', true, false);
+    expect(decisao.mensagem).toBe('XML salvo e editor fechado.');
+    expect(decisao.mensagem).not.toContain('continua aberta');
+  });
+
+  it('JSON: "Salvar e fechar" não pode dizer que a edição continua aberta', () => {
+    const decisao = decidirSalvarLadoALado('json-dados', '{"a":1}', true, false);
+    expect(decisao.mensagem).toBe('JSON de dados salvo e editor fechado.');
+    expect(decisao.mensagem).not.toContain('continua aberta');
+  });
+
+  it('XML: botão "Salvar" (sem fechar) mantém o aviso de que o editor segue aberto', () => {
+    expect(decidirSalvarLadoALado('xml', '<documento/>', true).mensagem).toContain('continua aberta');
+  });
+
+  it('JSON: botão "Salvar" (sem fechar) mantém o aviso de que o editor segue aberto', () => {
+    expect(decidirSalvarLadoALado('json-dados', '{}', true).mensagem).toContain('continua aberta');
+  });
+});
