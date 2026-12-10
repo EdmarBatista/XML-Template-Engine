@@ -606,7 +606,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
   return (
     <span
       data-vars={id}
-      title={`${tooltip}\n(Clique: localizar no formulário | Duplo-clique: ${
+      title={`${tooltip}\n(${campo ? 'Clique: localizar no formulário | ' : ''}Duplo-clique: ${
         edicaoInline ? 'editar aqui' : 'edição desativada'
       })`}
       onClick={handleClick}

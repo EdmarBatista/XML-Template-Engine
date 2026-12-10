@@ -53,12 +53,14 @@ import { converterDocxParaModeloXml } from './docx/converter';
 import { TEMPLATE_NOVO_DOCUMENTO } from './utils/xmlEditorCompletions';
 import { motivoDoErro } from './utils/erros';
 import { calcularPreviewModelo } from './utils/previewModelo';
+import { substituirDadosPeloJson } from './utils/jsonDados';
 import {
   AcaoFechamento,
   decidirFechamentoEscolhido,
   decidirFecharLadoALado,
   decidirSalvarLadoALado,
   precisaConfirmarFechamento,
+  textoConfirmacaoFechamento,
 } from './utils/edicaoLadoALado';
 import type { DadosDocumento, XmlPart } from './types';
 export default function App() {
@@ -298,22 +300,31 @@ export default function App() {
     try {
       const parsed = JSON.parse(sideBySideJsonCode);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        showToast('O JSON deve ser um objeto válido.');
+        showToast('O JSON deve ser um objeto válido.', 'erro');
         return false;
       }
+      const tinhaAlteracoes = sideBySideJsonCode !== sideBySideJsonSalvo;
       const alvo = (parsed as { dados?: unknown }).dados;
       const novos = (alvo && typeof alvo === 'object' && !Array.isArray(alvo) ? alvo : parsed) as DadosDocumento;
-      setDados(prev => ({ ...prev, ...novos }));
+      // JSON aplicado SUBSTITUI o preenchimento: campo apagado do JSON
+      // deixa de existir no documento (antes a mescla mantinha o valor antigo).
+      setDados(substituirDadosPeloJson(novos));
       setSideBySideJsonSalvo(sideBySideJsonCode);
-      showToast(
-        decidirSalvarLadoALado('json-dados', sideBySideJsonCode, true, manterAberto).mensagem
-      );
+      // Sem alteração desde o último salvamento não há o que anunciar (mesma
+      // regra do modo XML): o toast de "salvo" seria falso.
+      const mensagem = decidirSalvarLadoALado(
+        'json-dados',
+        sideBySideJsonCode,
+        tinhaAlteracoes,
+        manterAberto
+      ).mensagem;
+      if (mensagem) showToast(mensagem);
       return true;
     } catch (err) {
-      showToast('Erro de sintaxe no JSON: ' + motivoDoErro(err));
+      showToast('Erro de sintaxe no JSON: ' + motivoDoErro(err), 'erro');
       return false;
     }
-  }, [sideBySideJsonCode, setDados, showToast]);
+  }, [sideBySideJsonCode, sideBySideJsonSalvo, setDados, showToast]);
 
   /**
    * Salva o editor lado a lado conforme o modo: JSON de dados nos `dados`, XML no modelo.
@@ -330,10 +341,12 @@ export default function App() {
     if (sideBySidePartesOriginais && sideBySidePartesOriginais.length > 0) {
       // Documento particionado editado como um todo: salva como documento único para
       // manter rawXml e xmlParts coerentes (sem partes velhas apontando para outro texto).
-      salvou = aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName, []);
+      salvou = aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName, [], { silencioso: true });
       if (salvou) setSideBySidePartesOriginais(null);
     } else {
-      salvou = aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName);
+      salvou = aplicarNovoXmlEJson(sideBySideXmlCode, dados, xmlName, undefined, {
+        silencioso: true,
+      });
     }
 
     // XML inválido: `aplicarNovoXmlEJson` já avisou o erro; o editor continua aberto
@@ -389,11 +402,13 @@ export default function App() {
               });
 
         if (decisao.restaurarBackup) {
+          // Descarte: restaurar o backup não é "salvar" — o aviso é o do diálogo.
           aplicarNovoXmlEJson(
             backupOriginalXml,
             dados,
             xmlName,
-            sideBySidePartesOriginais ?? []
+            sideBySidePartesOriginais ?? [],
+            { silencioso: true }
           );
         }
         if (decisao.mensagem) showToast(decisao.mensagem);
@@ -490,7 +505,7 @@ export default function App() {
       openModelModal(); // Abre o painel para edição imediata
     } catch (error) {
       console.error(error);
-      alert('Erro ao converter o documento Word: ' + error.message);
+      showToast('Erro ao converter o documento Word: ' + motivoDoErro(error), 'erro');
     } finally {
       setIsConvertingWord(false);
     }
@@ -543,7 +558,7 @@ export default function App() {
           }
         }
       } catch (err) {
-        showToast('Erro ao carregar dados do template: ' + motivoDoErro(err));
+        showToast('Erro ao carregar dados do template: ' + motivoDoErro(err), 'erro');
       }
     },
     [resetFormState, currentTemplate?.id, showToast]
@@ -913,11 +928,9 @@ export default function App() {
             xmlName={xmlName}
             onUpdateField={updateField}
             onUpdateMultipleFields={novosDados => {
-              setDados(prev => ({
-                ...prev,
-                ...novosDados,
-              }));
-              showToast('Dados atualizados com sucesso!');
+              // Mesma regra do editor lado a lado: o JSON aplicado substitui.
+              setDados(substituirDadosPeloJson(novosDados));
+              showToast('Preenchimento substituído pelo JSON aplicado.');
             }}
             onApplyAll={aplicarNovoXmlEJson}
             onApplyXml={(novoXml, novoNome) => aplicarNovoXmlEJson(novoXml, dados, novoNome)}
@@ -967,7 +980,11 @@ export default function App() {
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
                     {modoLadoALado === 'xml' ? 'XML do modelo' : 'JSON de dados'}
                   </span>
-                  . Se fechar sem salvar, o editor volta ao último conteúdo salvo.
+                  .{' '}
+                  {textoConfirmacaoFechamento({
+                    modo: modoLadoALado,
+                    temBackup: Boolean(backupOriginalXml),
+                  })}
                 </p>
               </div>
               <button
@@ -1102,7 +1119,7 @@ export default function App() {
                       Apagar Modelo
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Remove o documento da lista, mas mantêm os dados prepreenchidos salvo para usar depois.
+                      Remove o documento da lista, mas mantém os dados pré-preenchidos salvos para usar depois.
                     </div>
                   </button>
                   

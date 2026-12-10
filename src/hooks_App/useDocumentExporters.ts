@@ -66,7 +66,10 @@ export function useDocumentExporters({
   const handleExportWord = React.useCallback(async () => {
     const docElement = document.getElementById('documento-visualizado') as HTMLElement | null;
     if (!docElement) {
-      showToast('Elemento visual do documento não encontrado no DOM.', 'erro');
+      showToast(
+        'Não foi possível localizar o documento na tela. Recarregue a página e tente novamente.',
+        'erro'
+      );
       return;
     }
     try {
@@ -77,7 +80,7 @@ export function useDocumentExporters({
       });
       showToast('Documento Word (.docx) gerado com sucesso!');
     } catch (err) {
-      console.error('EXPORT WORD ERROR STACK:', err instanceof Error ? err.stack : err);
+      console.error('Falha ao exportar Word:', err instanceof Error ? err.stack : err);
       showToast(`Erro ao gerar o Word: ${motivoDoErro(err)}`, 'erro');
     }
   }, [xmlName, numeracaoAtiva, variaveisVermelhasWord, showToast]);
@@ -86,7 +89,10 @@ export function useDocumentExporters({
   const handleExportPdf = React.useCallback(async () => {
     const docElement = document.getElementById('documento-visualizado') as HTMLElement | null;
     if (!docElement) {
-      showToast('Elemento visual do documento não encontrado no DOM.', 'erro');
+      showToast(
+        'Não foi possível localizar o documento na tela. Recarregue a página e tente novamente.',
+        'erro'
+      );
       return;
     }
     try {
@@ -104,8 +110,13 @@ export function useDocumentExporters({
 
   // Salvar JSON de preenchimento
   const handleSaveJson = React.useCallback(() => {
-    FilePackageService.exportJsonData(xmlName, dados);
-    showToast('Arquivo JSON baixado com sucesso!');
+    try {
+      FilePackageService.exportJsonData(xmlName, dados);
+      showToast('Arquivo JSON baixado com sucesso!');
+    } catch (err) {
+      console.error('Erro ao gerar o JSON:', err);
+      showToast(`Erro ao gerar o JSON: ${motivoDoErro(err)}`, 'erro');
+    }
   }, [xmlName, dados, showToast]);
 
   // Salvar Pacote ZIP contendo XML + JSON juntos
@@ -123,7 +134,10 @@ export function useDocumentExporters({
   // Copiar todo o texto gerado
   const handleCopiarTexto = React.useCallback(async () => {
     const docElement = document.getElementById('documento-visualizado');
-    if (!docElement) return;
+    if (!docElement) {
+      showToast('O documento não está disponível para cópia. Recarregue a página.', 'erro');
+      return;
+    }
     const text = docElement.innerText;
     try {
       await navigator.clipboard.writeText(text);
@@ -135,8 +149,14 @@ export function useDocumentExporters({
       textarea.value = text;
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand('copy');
+      const copiou = document.execCommand('copy');
       document.body.removeChild(textarea);
+      if (!copiou) {
+        // `execCommand` devolve false quando o navegador bloqueia: antes o app
+        // anunciava "copiado" mesmo sem nada na área de transferência.
+        showToast('Não foi possível copiar o texto. Selecione o conteúdo e copie manualmente.', 'erro');
+        return;
+      }
       setCopiado(true);
       showToast('Texto copiado com sucesso!');
       agendarFimDoAviso();

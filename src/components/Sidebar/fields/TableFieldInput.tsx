@@ -109,7 +109,8 @@ export const TableFieldInput: React.FC<TableFieldInputProps> = ({
                   <button
                     type="button"
                     onClick={() => handleRemoveRow(lIdx)}
-                    title="Remover linha"
+                    // Com uma única linha o botão limpa as células (não há o que remover).
+                    title={linhas.length <= 1 ? 'Limpar os campos desta linha' : 'Remover linha'}
                     className="p-1 text-red-500 hover:text-red-700 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition-colors ml-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -255,7 +256,7 @@ export const TableFieldInput: React.FC<TableFieldInputProps> = ({
             className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/40 hover:bg-blue-100/80 dark:hover:bg-blue-800/50 border border-blue-200 dark:border-blue-800 rounded-md transition-colors shadow-2xs cursor-pointer active:scale-98"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Adicionar Linha</span>
+            <span>Adicionar linha</span>
           </button>
         </div>
       </div>

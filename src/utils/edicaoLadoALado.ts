@@ -58,8 +58,8 @@ export function decidirSalvarLadoALado(
   return {
     novoBackupXml: null,
     mensagem: manterAberto
-      ? 'JSON de dados salvo! A edição lado a lado continua aberta.'
-      : 'JSON de dados salvo e editor fechado.',
+      ? 'JSON de dados aplicado — o preenchimento foi substituído. A edição lado a lado continua aberta.'
+      : 'JSON de dados aplicado — o preenchimento foi substituído. Editor fechado.',
   };
 }
 
@@ -145,4 +145,27 @@ export function decidirFechamentoEscolhido(opcoes: {
     restaurarBackup: false,
     mensagem: modo === 'xml' ? 'Editor lado a lado fechado.' : 'Edição de JSON descartada.',
   };
+}
+
+/**
+ * Texto do diálogo de fechamento. Precisa ser verdadeiro nos três casos:
+ * - XML com backup: descarta as alterações e o DOCUMENTO volta ao último salvo;
+ * - XML sem backup: as alterações do editor são descartadas (nada a restaurar);
+ * - JSON: idem, e os dados já salvos nunca mudaram (só o texto do editor é perdido).
+ */
+export function textoConfirmacaoFechamento(opcoes: {
+  modo: ModoLadoALado;
+  temBackup: boolean;
+}): string {
+  const { modo, temBackup } = opcoes;
+
+  if (modo === 'xml' && temBackup) {
+    return 'As alterações não salvas serão descartadas e o documento volta ao último estado salvo.';
+  }
+
+  if (modo === 'xml') {
+    return 'As alterações não salvas no editor serão descartadas.';
+  }
+
+  return 'As alterações não salvas no editor serão descartadas. Os dados já salvos permanecem.';
 }

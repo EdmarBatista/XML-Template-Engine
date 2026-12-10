@@ -164,7 +164,9 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         showToast(`Modelo "${template.nome}" selecionado.`);
       } catch (err) {
         setXmlError(motivoDoErro(err));
-        alert(`Erro ao abrir modelo: ${motivoDoErro(err)}`);
+        // A tela de erro já mostra `xmlError`: aqui basta o toast, sem alerta
+        // bloqueante duplicando a mesma informação.
+        showToast('Não foi possível abrir o modelo: ' + motivoDoErro(err), 'erro');
       }
     },
     [onNovoEstadoGerado, showToast]
@@ -176,7 +178,13 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
       novoXml: string,
       novosDados: DadosDocumento,
       novoNome?: string,
-      novasXmlParts?: XmlPart[]
+      novasXmlParts?: XmlPart[],
+      /**
+       * `true` = quem chamou assume o aviso (ex.: editor lado a lado, que mostra
+       * "XML salvo…" ou "Edição descartada…"). Sem isso, o descarte anunciava
+       * "Modelo e dados … salvos com sucesso!" — um falso sucesso.
+       */
+      opcoes: { silencioso?: boolean } = {}
     ): boolean => {
       try {
         let nomeFinal = novoNome && novoNome.trim() ? novoNome.trim() : xmlName;
@@ -249,11 +257,18 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
           onNovoEstadoGerado(novoEstado);
         }
 
-        showToast(`Modelo e dados de "${nomeFinal}" salvos com sucesso!`);
+        if (!opcoes.silencioso) {
+          showToast(`Modelo e dados de "${nomeFinal}" salvos com sucesso!`);
+        }
         return true;
       } catch (err) {
         setXmlError(motivoDoErro(err));
-        alert(`Erro ao compilar: ${motivoDoErro(err)}`);
+        showToast(
+          'Erro ao compilar o modelo XML: ' +
+            motivoDoErro(err) +
+            ' — verifique a estrutura/tags e tente novamente.',
+          'erro'
+        );
         // `false` = nada foi aplicado: quem chama (ex.: "Salvar e fechar" do editor
         // lado a lado) não pode seguir como se o salvamento tivesse dado certo.
         return false;
@@ -380,7 +395,12 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
       } catch (err) {
         setXmlError(motivoDoErro(err));
-        alert(`Erro ao processar modelo XML: ${motivoDoErro(err)}`);
+        showToast(
+          'Erro ao processar o modelo XML: ' +
+            motivoDoErro(err) +
+            ' — verifique se o XML está bem formado.',
+          'erro'
+        );
       }
     },
     [commitTemplates, onNovoEstadoGerado, showToast]
@@ -448,7 +468,13 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         setCurrentTemplate(prevTpl => ({ ...prevTpl, json: undefined }));
       }
 
-      showToast('Ação concluída com sucesso.');
+      showToast(
+        removeXml && removeJson
+          ? 'Modelo e dados removidos.'
+          : removeXml
+          ? 'Modelo removido.'
+          : 'Dados do modelo removidos.'
+      );
     },
     [commitTemplates, currentTemplate.id, handleSelectTemplate, showToast]
   );

@@ -17,6 +17,8 @@ import { XmlPart, DadosDocumento } from '../types';
 import { concatenarXmlsParticionados, extrairIndiceParteXml } from '../utils/xmlParser';
 
 import { motivoDoErro } from '../utils/erros';
+import { substituirDadosPeloJson } from '../utils/jsonDados';
+import type { ToastTipo } from '../hooks/useToast';
 interface UseFilePackageActionsProps {
   setDados: React.Dispatch<React.SetStateAction<DadosDocumento>>;
   carregarXmlEJson: (
@@ -27,7 +29,7 @@ interface UseFilePackageActionsProps {
   ) => void;
   adicionarTemplateSilencioso: (nome: string, xml: string) => void;
   onWordFileDropped?: (file: File) => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, tipo?: ToastTipo) => void;
 }
 
 export function useFilePackageActions({
@@ -52,12 +54,12 @@ export function useFilePackageActions({
           showToast(`Pacote ZIP "${file.name}" carregado com sucesso!`);
         } else if (jsonData) {
           const payload = jsonData.dados ? jsonData.dados : jsonData;
-          setDados(prev => ({ ...prev, ...payload }));
-          showToast('Preenchimento JSON do arquivo ZIP importado com sucesso!');
+          setDados(substituirDadosPeloJson(payload));
+          showToast('Preenchimento substituído pelo JSON do pacote.');
         }
       } catch (err) {
         console.error(err);
-        alert('Erro ao ler arquivo ZIP: ' + motivoDoErro(err));
+        showToast('Erro ao ler arquivo ZIP: ' + motivoDoErro(err), 'erro');
       }
     },
     [carregarXmlEJson, setDados, showToast]
@@ -100,6 +102,9 @@ export function useFilePackageActions({
           jsonData = JSON.parse(jsonText);
         } catch (err) {
           console.warn('JSON inválido:', err);
+          // O XML ao lado carrega normalmente; sem este aviso o usuário acha que
+          // o preenchimento também entrou.
+          showToast(`O JSON "${jsonFile.name}" foi ignorado: formato inválido.`, 'erro');
         }
       }
 
@@ -158,7 +163,7 @@ export function useFilePackageActions({
 
           carregarXmlEJson(xmlText, targetXml.name, jsonData, partes);
         } catch (err) {
-          alert('Erro ao ler arquivo XML: ' + motivoDoErro(err));
+          showToast('Erro ao ler arquivo XML: ' + motivoDoErro(err), 'erro');
         }
         return;
       }
@@ -166,12 +171,12 @@ export function useFilePackageActions({
       // Se for apenas arquivo JSON
       if (jsonData) {
         const payload = jsonData.dados ? jsonData.dados : jsonData;
-        setDados(prev => ({ ...prev, ...payload }));
-        showToast('Preenchimento JSON carregado com sucesso!');
+        setDados(substituirDadosPeloJson(payload));
+        showToast('Preenchimento substituído pelo JSON carregado.');
         return;
       }
 
-      alert('Por favor, solte arquivos válidos (.xml, .json ou pacote .zip).');
+      showToast('Solte arquivos válidos (.xml, .json, .docx ou pacote .zip).', 'erro');
     },
     [carregarXmlEJson, processarArquivoZip, setDados, showToast]
   );
@@ -225,11 +230,14 @@ export function useFilePackageActions({
         const parsed = JSON.parse(content);
         if (parsed && typeof parsed === 'object') {
           const payload = parsed.dados ? parsed.dados : parsed;
-          setDados(prev => ({ ...prev, ...payload }));
-          showToast('Preenchimento JSON importado com sucesso!');
+          setDados(substituirDadosPeloJson(payload));
+          showToast('Preenchimento substituído pelo JSON importado.');
         }
       } catch (err) {
-        alert('Arquivo JSON inválido: ' + motivoDoErro(err));
+        showToast(
+          'Arquivo JSON inválido: ' + motivoDoErro(err) + ' — corrija a sintaxe e importe novamente.',
+          'erro'
+        );
       } finally {
         input.value = '';
       }

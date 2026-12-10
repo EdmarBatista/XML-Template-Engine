@@ -273,6 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             campo={campo}
             valor={valor}
             onChange={onChange}
+            statusValidacao={statusValidacao}
           />
         )}
 
@@ -350,6 +351,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>Consultando dados da empresa no OpenCNPJ...</span>
               </div>
             )}
+            {cnpjLookup.error && (
+              <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 py-1 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 px-2 rounded">
+                <span>{cnpjLookup.error}</span>
+              </div>
+            )}
             {cnpjLookup.data && (
               <div className="p-2.5 bg-emerald-50 dark:bg-slate-800/90 border border-emerald-200 dark:border-slate-700/80 rounded-md text-emerald-950 dark:text-slate-200 space-y-1 shadow-2xs">
                 <div className="flex items-start justify-between">
@@ -361,11 +367,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div className="text-[11px] text-emerald-700 dark:text-slate-300 leading-tight space-y-0.5">
                   <p className="break-words">
                     Situação:{' '}
-                    <span className="font-medium text-emerald-900 dark:text-emerald-400">{cnpjLookup.data.situacao_cadastral || 'Ativa'}</span>
+                    <span className="font-medium text-emerald-900 dark:text-emerald-400">{cnpjLookup.data.situacao_cadastral || 'Situação não informada'}</span>
                   </p>
-                  <p className="dark:text-slate-400 break-words">
-                    Local: {cnpjLookup.data.municipio} - {cnpjLookup.data.uf}
-                  </p>
+                  {[cnpjLookup.data.municipio, cnpjLookup.data.uf].filter(Boolean).length > 0 && (
+                    <p className="dark:text-slate-400 break-words">
+                      Local: {[cnpjLookup.data.municipio, cnpjLookup.data.uf].filter(Boolean).join(' - ')}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -381,17 +389,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span>Buscando endereço no ViaCEP...</span>
               </div>
             )}
+            {cepLookup.error && (
+              <div className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400 py-1 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 px-2 rounded">
+                <span>{cepLookup.error}</span>
+              </div>
+            )}
             {cepLookup.data && (
               <div className="p-2.5 bg-emerald-50 dark:bg-slate-800/90 border border-emerald-200 dark:border-slate-700/80 rounded-md text-emerald-950 dark:text-slate-200 space-y-1 shadow-2xs">
                 <div className="flex items-start justify-between">
                   <span className="font-semibold flex items-start gap-1.5 text-emerald-800 dark:text-emerald-400 text-xs">
                     <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span className="break-words leading-tight">{cepLookup.data.localidade} - {cepLookup.data.uf}</span>
+                    <span className="break-words leading-tight">
+                      {[cepLookup.data.localidade, cepLookup.data.uf].filter(Boolean).join(' - ') || 'Endereço localizado'}
+                    </span>
                   </span>
                 </div>
-                <p className="text-[11px] text-emerald-700 dark:text-slate-300 break-words leading-tight">
-                  {cepLookup.data.logradouro}, {cepLookup.data.bairro}
-                </p>
+                {[cepLookup.data.logradouro, cepLookup.data.bairro].filter(Boolean).length > 0 && (
+                  <p className="text-[11px] text-emerald-700 dark:text-slate-300 break-words leading-tight">
+                    {[cepLookup.data.logradouro, cepLookup.data.bairro].filter(Boolean).join(', ')}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -507,9 +524,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {grupos.length === 0 || totalCampos === 0 ? (
           <div className="p-4 text-center text-slate-500 dark:text-slate-400 text-xs flex flex-col items-center justify-center gap-2 mt-8">
             <Sliders className="w-8 h-8 text-slate-400 dark:text-slate-500 opacity-60" />
-            <p className="font-semibold text-slate-600 dark:text-slate-300">Nenhum campo configurado</p>
+            <p className="font-semibold text-slate-600 dark:text-slate-300">
+              {Object.keys(campos).length > 0 ? 'Nenhum campo visível' : 'Nenhum campo configurado'}
+            </p>
             <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500 max-w-[220px]">
-              Este documento não possui a tag <code className="bg-slate-200 dark:bg-slate-800 px-1 py-0.5 rounded">&lt;formulario&gt;</code> ou não contém campos de preenchimento.
+              {Object.keys(campos).length > 0 ? (
+                'As condições do formulário não são atendidas com os valores atuais — ajuste os campos que controlam as condições.'
+              ) : (
+                <>
+                  Este documento não possui a tag{' '}
+                  <code className="bg-slate-200 dark:bg-slate-800 px-1 py-0.5 rounded">&lt;formulario&gt;</code> ou não
+                  contém campos de preenchimento.
+                </>
+              )}
             </p>
           </div>
         ) : (

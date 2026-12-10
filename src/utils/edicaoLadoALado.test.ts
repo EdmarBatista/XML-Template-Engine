@@ -8,6 +8,7 @@ import {
   decidirFecharLadoALado,
   decidirSalvarLadoALado,
   precisaConfirmarFechamento,
+  textoConfirmacaoFechamento,
 } from './edicaoLadoALado';
 
 describe('salvar no editor lado a lado', () => {
@@ -26,7 +27,7 @@ describe('salvar no editor lado a lado', () => {
   it('JSON: salvar não mexe no backup do XML (os dados só mudam em `dados`)', () => {
     const decisao = decidirSalvarLadoALado('json-dados', '{"a":1}', true);
     expect(decisao.novoBackupXml).toBeNull();
-    expect(decisao.mensagem).toContain('JSON de dados salvo');
+    expect(decisao.mensagem).toContain('JSON de dados aplicado');
   });
 });
 
@@ -104,7 +105,9 @@ describe('mensagem do salvamento conforme a intenção (XML e JSON)', () => {
 
   it('JSON: "Salvar e fechar" não pode dizer que a edição continua aberta', () => {
     const decisao = decidirSalvarLadoALado('json-dados', '{"a":1}', true, false);
-    expect(decisao.mensagem).toBe('JSON de dados salvo e editor fechado.');
+    expect(decisao.mensagem).toBe(
+      'JSON de dados aplicado — o preenchimento foi substituído. Editor fechado.'
+    );
     expect(decisao.mensagem).not.toContain('continua aberta');
   });
 
@@ -114,5 +117,23 @@ describe('mensagem do salvamento conforme a intenção (XML e JSON)', () => {
 
   it('JSON: botão "Salvar" (sem fechar) mantém o aviso de que o editor segue aberto', () => {
     expect(decidirSalvarLadoALado('json-dados', '{}', true).mensagem).toContain('continua aberta');
+  });
+});
+
+describe('texto do diálogo de fechamento', () => {
+  it('XML com backup: promete voltar ao último estado salvo', () => {
+    const texto = textoConfirmacaoFechamento({ modo: 'xml', temBackup: true });
+    expect(texto).toContain('volta ao último estado salvo');
+    expect(texto).not.toContain('editor volta');
+  });
+
+  it('XML sem backup: só descarta as alterações (nada é restaurado)', () => {
+    const texto = textoConfirmacaoFechamento({ modo: 'xml', temBackup: false });
+    expect(texto).toBe('As alterações não salvas no editor serão descartadas.');
+  });
+
+  it('JSON: avisa que os dados salvos permanecem', () => {
+    const texto = textoConfirmacaoFechamento({ modo: 'json-dados', temBackup: false });
+    expect(texto).toContain('dados já salvos permanecem');
   });
 });
