@@ -177,7 +177,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
       novosDados: DadosDocumento,
       novoNome?: string,
       novasXmlParts?: XmlPart[]
-    ) => {
+    ): boolean => {
       try {
         let nomeFinal = novoNome && novoNome.trim() ? novoNome.trim() : xmlName;
         if (!nomeFinal.toLowerCase().endsWith('.xml')) {
@@ -250,9 +250,13 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
 
         showToast(`Modelo e dados de "${nomeFinal}" salvos com sucesso!`);
+        return true;
       } catch (err) {
         setXmlError(motivoDoErro(err));
         alert(`Erro ao compilar: ${motivoDoErro(err)}`);
+        // `false` = nada foi aplicado: quem chama (ex.: "Salvar e fechar" do editor
+        // lado a lado) não pode seguir como se o salvamento tivesse dado certo.
+        return false;
       }
     },
     [commitTemplates, currentTemplate, xmlName, xmlParts, onNovoEstadoGerado, showToast]
