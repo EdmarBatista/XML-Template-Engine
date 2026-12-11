@@ -7,6 +7,7 @@
 import type { DadosDocumento } from '../types';
 
 import { TemplateItem } from '../data/defaultTemplates';
+import { desambiguarNomesDeTemplates } from '../utils/templates';
 
 export interface UserPreferences {
   sidebarWidth: number;
@@ -102,7 +103,16 @@ export const StorageService = {
       const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_TEMPLATES);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          const templates = parsed as TemplateItem[];
+          const ajustados = desambiguarNomesDeTemplates(templates);
+          // Migração: listas antigas podem ter nomes repetidos (reimportação de um
+          // homônimo com conteúdo diferente). Regrava já desambiguado.
+          if (ajustados.some((t, i) => t.nome !== templates[i].nome)) {
+            localStorage.setItem(STORAGE_KEYS.CUSTOM_TEMPLATES, JSON.stringify(ajustados));
+          }
+          return ajustados;
+        }
       }
     } catch (e) {
       avisarFalhaDeArmazenamento('Erro ao carregar templates customizados:', e);

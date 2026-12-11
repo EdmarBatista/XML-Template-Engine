@@ -192,3 +192,32 @@ describe('useDocumentEngine — falha de gravação dos dados', () => {
     expect(chamadasComErro).toHaveLength(0);
   });
 });
+
+describe('useDocumentEngine — nomes repetidos no seletor', () => {
+  it('reimportar um arquivo homônimo com XML diferente entra como "(2)"', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'TR_PPCI.xml'));
+    act(() => result.current.carregarXmlEJson(documento('Dois'), 'TR_PPCI.xml'));
+
+    // Dois modelos distintos (conteúdos diferentes) — mas nunca dois nomes iguais.
+    const nomes = result.current.customTemplates.map(t => t.nome);
+    expect(nomes).toHaveLength(2);
+    expect(new Set(nomes.map(n => n.toLowerCase())).size).toBe(2);
+    expect(nomes).toEqual(expect.arrayContaining(['TR_PPCI.xml', 'TR_PPCI (2).xml']));
+    // O template ativo é o que acabou de entrar, já desambiguado.
+    expect(result.current.currentTemplate.nome).toBe('TR_PPCI (2).xml');
+  });
+
+  it('a cópia de um modelo nativo também não repete o nome de um customizado', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Custom'), 'Cópia personalizada de Modelo.xml'));
+    act(() =>
+      result.current.aplicarNovoXmlEJson(documento('Editado'), {}, 'Cópia personalizada de Modelo.xml')
+    );
+
+    const nomes = result.current.customTemplates.map(t => t.nome.toLowerCase());
+    expect(new Set(nomes).size).toBe(nomes.length);
+  });
+});

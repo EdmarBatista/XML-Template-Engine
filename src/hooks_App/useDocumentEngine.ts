@@ -28,6 +28,7 @@ import { ToastTipo } from '../hooks/useToast';
 import { construirEstadoInicial, criarModeloIntermediario, parseXmlDocument } from '../utils/xmlParser';
 
 import { motivoDoErro } from '../utils/erros';
+import { desambiguarNomesDeTemplates, nomeLivreNaLista } from '../utils/templates';
 interface UseDocumentEngineProps {
   showToast: (msg: string, tipo?: ToastTipo) => void;
   onNovoEstadoGerado?: (novoEstado: DadosDocumento) => void;
@@ -68,9 +69,12 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
 
   // Grava a lista no estado e no LocalStorage — sempre fora de um updater de estado
   const commitTemplates = React.useCallback((next: TemplateItem[]) => {
-    templatesRef.current = next;
-    setCustomTemplates(next);
-    StorageService.saveCustomTemplates(next);
+    // Dois templates com o mesmo nome deixariam o seletor com entradas idênticas;
+    // a desambiguação renomeia as duplicatas ("(2)") sem apagar nenhum modelo.
+    const saneada = desambiguarNomesDeTemplates(next);
+    templatesRef.current = saneada;
+    setCustomTemplates(saneada);
+    StorageService.saveCustomTemplates(saneada);
   }, []);
 
   // Template atualmente selecionado
@@ -231,7 +235,8 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
           // Modelo nativo editado (ou customizado ainda não persistido): vira cópia própria
           targetTemplate = {
             id: novoIdTemplate(),
-            nome: nomeFinal,
+            // Cópia de nativo não pode repetir o nome de um customizado existente.
+            nome: nomeLivreNaLista(lista, nomeFinal),
             descricao: isDefault
               ? `Cópia personalizada de ${currentTemplate.nome}`
               : 'Modelo personalizado',
@@ -308,12 +313,18 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         // 1) Alvo decidido de forma síncrona (id ou conteúdo), ANTES dos setState
         const lista = templatesRef.current;
         const indexExistente = indiceDoTemplate(lista, novoXml);
+        // Atualização mantém o nome importado; criação NUNCA repete um nome já usado
+        // (o `targetTemplate` abaixo espalha `base`, então o nome desambiguado tem
+        // de ser calculado aqui — antes `nome: nomeLimpo` o sobrescrevia e a lista
+        // ficava com dois nomes iguais até o commit renomear o template antigo).
+        const nomeDoAlvo =
+          indexExistente >= 0 ? nomeLimpo : nomeLivreNaLista(lista, nomeLimpo);
         const base: TemplateItem =
           indexExistente >= 0
             ? lista[indexExistente]
             : {
                 id: novoIdTemplate(),
-                nome: nomeLimpo,
+                nome: nomeDoAlvo,
                 descricao: 'Modelo personalizado importado',
                 categoria: 'Personalizados',
                 xml: novoXml,
@@ -321,7 +332,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
 
         const targetTemplate: TemplateItem = {
           ...base,
-          nome: nomeLimpo,
+          nome: nomeDoAlvo,
           xml: novoXml,
           json: jsonPayloadStr ?? base.json,
           xmlParts: partesFinal ?? base.xmlParts,
@@ -422,14 +433,15 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
           indexExistente >= 0
             ? lista.map((t, i) => (i === indexExistente ? { ...t, xml, nome: nomeLimpo } : t))
             : [
-                ...lista,
                 {
                   id: novoIdTemplate(),
-                  nome: nomeLimpo,
+                  // Mesmo tratamento da importação: nome repetido entra como "(2)".
+                  nome: nomeLivreNaLista(lista, nomeLimpo),
                   descricao: 'Modelo personalizado importado',
                   categoria: 'Personalizados',
                   xml,
                 } as TemplateItem,
+                ...lista,
               ];
 
         commitTemplates(proximaLista);
