@@ -38,34 +38,6 @@ interface UseDocumentEngineProps {
   onNovoEstadoGerado?: (novoEstado: DadosDocumento) => void;
 }
 
-/**
- * Localiza o modelo que representa o MESMO documento na lista de customizados.
- *
- * Ordem: id (chave dos dados salvos por template) → conteúdo XML → NOME.
- *
- * O nome é o último recurso e restaura o comportamento original (do início até
- * `67d2244`): reimportar o MESMO pacote depois de editá-lo ATUALIZA o modelo
- * existente, mantendo id e dados preenchidos — sem ele, o conteúdo diferente
- * criava uma segunda entrada com o mesmo nome. O conteúdo continua na frente
- * para que um arquivo renomeado (mesmo XML) também atualize em vez de duplicar.
- */
-function indiceDoTemplate(
-  lista: TemplateItem[],
-  xml: string,
-  id?: string,
-  nome?: string
-): number {
-  if (id) {
-    const porId = lista.findIndex(t => t.id === id);
-    if (porId >= 0) return porId;
-  }
-
-  const porConteudo = lista.findIndex(t => t.xml === xml);
-  if (porConteudo >= 0) return porConteudo;
-
-  return nome ? indiceTemplatePorNome(lista, nome) : -1;
-}
-
 // Ids de template customizado: o contador evita colisão quando dois imports caem no
 // mesmo milissegundo (tests paralelos e duplo clique davam o mesmo `custom-<ts>`).
 let contadorIdsTemplate = 0;
@@ -333,7 +305,9 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
 
         // 1) Alvo decidido de forma síncrona (id ou conteúdo), ANTES dos setState
         const lista = templatesRef.current;
-        const indexExistente = indiceDoTemplate(lista, novoXml, undefined, nomeLimpo);
+        // Identidade do import = NOME do arquivo (o mesmo texto da lista). É o
+        // comportamento original: reimportar o mesmo pacote atualiza o modelo.
+        const indexExistente = indiceTemplatePorNome(lista, nomeLimpo);
         // Atualização mantém o nome importado; criação NUNCA repete um nome já usado
         // (o `targetTemplate` abaixo espalha `base`, então o nome desambiguado tem
         // de ser calculado aqui — antes `nome: nomeLimpo` o sobrescrevia e a lista
@@ -449,7 +423,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
 
         const lista = templatesRef.current;
-        const indexExistente = indiceDoTemplate(lista, xml, undefined, nomeLimpo);
+        const indexExistente = indiceTemplatePorNome(lista, nomeLimpo);
         const proximaLista =
           indexExistente >= 0
             ? lista.map((t, i) => (i === indexExistente ? { ...t, xml, nome: nomeLimpo } : t))

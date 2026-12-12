@@ -46,24 +46,36 @@ beforeEach(() => {
 });
 
 describe('useDocumentEngine — template ativo coerente com a lista', () => {
-  it('importar o mesmo XML duas vezes não duplica modelo e mantém o id (chave dos dados)', () => {
+  it('importar o mesmo nome duas vezes atualiza o modelo e mantém o id (chave dos dados)', () => {
     const { result } = renderEngine();
-    const xml = documento('Um');
 
-    act(() => result.current.carregarXmlEJson(xml, 'Modelo A.xml', { nome: 'Ana' }));
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml', { nome: 'Ana' }));
     const idPrimeiro = result.current.currentTemplate.id;
 
     expect(result.current.customTemplates).toHaveLength(1);
     // o template ativo é EXATAMENTE o que entrou na lista (antes ficava órfão)
     expect(result.current.customTemplates[0].id).toBe(idPrimeiro);
 
-    // mesmo conteúdo, outro nome: dedupe por conteúdo, dados continuam na mesma chave
-    act(() => result.current.carregarXmlEJson(xml, 'Modelo B.xml'));
+    // Identidade do import = NOME (caixa/extensão não contam): atualiza o mesmo modelo
+    act(() => result.current.carregarXmlEJson(documento('Um editado'), 'modelo a.XML'));
 
     expect(result.current.customTemplates).toHaveLength(1);
     expect(result.current.currentTemplate.id).toBe(idPrimeiro);
-    expect(result.current.xmlName).toBe('Modelo B.xml');
+    expect(result.current.customTemplates[0].xml).toBe(documento('Um editado'));
     expect(storage.saveFormDataForTemplate).toHaveBeenLastCalledWith(idPrimeiro, expect.any(Object));
+  });
+
+  it('o mesmo XML com outro nome é um modelo novo (identidade é o nome)', () => {
+    const { result } = renderEngine();
+    const xml = documento('Um');
+
+    act(() => result.current.carregarXmlEJson(xml, 'Modelo A.xml'));
+    act(() => result.current.carregarXmlEJson(xml, 'Modelo B.xml'));
+
+    expect(result.current.customTemplates).toHaveLength(2);
+    expect(result.current.customTemplates.map(t => t.nome)).toEqual(
+      expect.arrayContaining(['Modelo A.xml', 'Modelo B.xml'])
+    );
   });
 
   it('mantém o id ao salvar o XML editado (aplicarNovoXmlEJson)', () => {
@@ -98,15 +110,15 @@ describe('useDocumentEngine — template ativo coerente com a lista', () => {
     expect(result.current.customTemplates[0].xml).toBe(documento('Dois'));
   });
 
-  it('adicionarTemplateSilencioso também deduplica por conteúdo, não por nome', () => {
+  it('adicionarTemplateSilencioso também casa por nome (atualiza o homônimo)', () => {
     const { result } = renderEngine();
-    const xml = documento('Extra');
 
-    act(() => result.current.adicionarTemplateSilencioso('Extra.xml', xml));
-    act(() => result.current.adicionarTemplateSilencioso('Extra Renomeado.xml', xml));
+    act(() => result.current.adicionarTemplateSilencioso('Extra.xml', documento('Extra')));
+    act(() => result.current.adicionarTemplateSilencioso('Extra.xml', documento('Extra v2')));
 
     expect(result.current.customTemplates).toHaveLength(1);
-    expect(result.current.customTemplates[0].nome).toBe('Extra Renomeado.xml');
+    expect(result.current.customTemplates[0].nome).toBe('Extra.xml');
+    expect(result.current.customTemplates[0].xml).toBe(documento('Extra v2'));
   });
 });
 
