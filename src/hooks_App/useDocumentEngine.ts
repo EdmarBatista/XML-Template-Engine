@@ -28,7 +28,11 @@ import { ToastTipo } from '../hooks/useToast';
 import { construirEstadoInicial, criarModeloIntermediario, parseXmlDocument } from '../utils/xmlParser';
 
 import { motivoDoErro } from '../utils/erros';
-import { desambiguarNomesDeTemplates, nomeLivreNaLista } from '../utils/templates';
+import {
+  desambiguarNomesDeTemplates,
+  indiceTemplatePorNome,
+  nomeLivreNaLista,
+} from '../utils/templates';
 interface UseDocumentEngineProps {
   showToast: (msg: string, tipo?: ToastTipo) => void;
   onNovoEstadoGerado?: (novoEstado: DadosDocumento) => void;
@@ -37,17 +41,29 @@ interface UseDocumentEngineProps {
 /**
  * Localiza o modelo que representa o MESMO documento na lista de customizados.
  *
- * Identidade é o id (chave dos dados salvos por template) ou o conteúdo XML — nunca o
- * nome: reimportar o mesmo arquivo com outro nome deve atualizar o modelo existente
- * (mantendo os dados preenchidos atrelados ao id), e dois arquivos homônimos com
- * conteúdos diferentes são modelos distintos.
+ * Ordem: id (chave dos dados salvos por template) → conteúdo XML → NOME.
+ *
+ * O nome é o último recurso e restaura o comportamento original (do início até
+ * `67d2244`): reimportar o MESMO pacote depois de editá-lo ATUALIZA o modelo
+ * existente, mantendo id e dados preenchidos — sem ele, o conteúdo diferente
+ * criava uma segunda entrada com o mesmo nome. O conteúdo continua na frente
+ * para que um arquivo renomeado (mesmo XML) também atualize em vez de duplicar.
  */
-function indiceDoTemplate(lista: TemplateItem[], xml: string, id?: string): number {
+function indiceDoTemplate(
+  lista: TemplateItem[],
+  xml: string,
+  id?: string,
+  nome?: string
+): number {
   if (id) {
     const porId = lista.findIndex(t => t.id === id);
     if (porId >= 0) return porId;
   }
-  return lista.findIndex(t => t.xml === xml);
+
+  const porConteudo = lista.findIndex(t => t.xml === xml);
+  if (porConteudo >= 0) return porConteudo;
+
+  return nome ? indiceTemplatePorNome(lista, nome) : -1;
 }
 
 // Ids de template customizado: o contador evita colisão quando dois imports caem no
@@ -218,19 +234,24 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         const lista = templatesRef.current;
         const isDefault = DEFAULT_TEMPLATES.some(t => t.id === currentTemplate.id);
         const indexAtual = lista.findIndex(t => t.id === currentTemplate.id);
+        // Modelo nativo editado (ou template fora da lista): se já existe um
+        // customizado com este nome, ele é ATUALIZADO — antes cada salvamento
+        // acumulava outra "Cópia personalizada de ..." na lista.
+        const indexAlvo =
+          !isDefault && indexAtual >= 0 ? indexAtual : indiceTemplatePorNome(lista, nomeFinal);
 
         let targetTemplate: TemplateItem;
         let proximaLista: TemplateItem[];
 
-        if (!isDefault && indexAtual >= 0) {
+        if (indexAlvo >= 0) {
           targetTemplate = {
-            ...lista[indexAtual],
+            ...lista[indexAlvo],
             nome: nomeFinal,
             xml: novoXml,
-            json: jsonStrNovo ?? lista[indexAtual].json,
+            json: jsonStrNovo ?? lista[indexAlvo].json,
             xmlParts: partesParaSalvar,
           };
-          proximaLista = lista.map((t, i) => (i === indexAtual ? targetTemplate : t));
+          proximaLista = lista.map((t, i) => (i === indexAlvo ? targetTemplate : t));
         } else {
           // Modelo nativo editado (ou customizado ainda não persistido): vira cópia própria
           targetTemplate = {
@@ -312,7 +333,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
 
         // 1) Alvo decidido de forma síncrona (id ou conteúdo), ANTES dos setState
         const lista = templatesRef.current;
-        const indexExistente = indiceDoTemplate(lista, novoXml);
+        const indexExistente = indiceDoTemplate(lista, novoXml, undefined, nomeLimpo);
         // Atualização mantém o nome importado; criação NUNCA repete um nome já usado
         // (o `targetTemplate` abaixo espalha `base`, então o nome desambiguado tem
         // de ser calculado aqui — antes `nome: nomeLimpo` o sobrescrevia e a lista
@@ -428,7 +449,7 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
         }
 
         const lista = templatesRef.current;
-        const indexExistente = indiceDoTemplate(lista, xml);
+        const indexExistente = indiceDoTemplate(lista, xml, undefined, nomeLimpo);
         const proximaLista =
           indexExistente >= 0
             ? lista.map((t, i) => (i === indexExistente ? { ...t, xml, nome: nomeLimpo } : t))

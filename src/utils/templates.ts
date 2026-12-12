@@ -10,6 +10,13 @@ export function normalizarNomeTemplate(nome: string): string {
   return limpo.endsWith('.xml') ? limpo : `${limpo}.xml`;
 }
 
+/** Índice do template com o mesmo NOME (`-1` quando não há). */
+export function indiceTemplatePorNome(lista: TemplateItem[], nome: string): number {
+  const alvo = normalizarNomeTemplate(nome);
+  if (!alvo) return -1;
+  return lista.findIndex(t => normalizarNomeTemplate(t.nome) === alvo);
+}
+
 /** `TR_PPCI.xml` + 2 → `TR_PPCI (2).xml` (sufixo antes da extensão). */
 export function nomeComSufixo(nome: string, n: number): string {
   const base = (nome || '').trim() || 'Modelo.xml';

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   desambiguarNomesDeTemplates,
+  indiceTemplatePorNome,
   nomeComSufixo,
   nomeLivreNaLista,
   normalizarNomeTemplate,
@@ -19,6 +20,20 @@ describe('normalizarNomeTemplate', () => {
     expect(normalizarNomeTemplate('  TR_PPCI_UL_Contagem.XML ')).toBe('tr_ppci_ul_contagem.xml');
     expect(normalizarNomeTemplate('TR_PPCI_UL_Contagem')).toBe('tr_ppci_ul_contagem.xml');
     expect(normalizarNomeTemplate('')).toBe('');
+  });
+});
+
+describe('indiceTemplatePorNome', () => {
+  const lista = [tpl('a', 'Modelo A.xml'), tpl('b', 'TR_PPCI_UL_Contagem.xml')];
+
+  it('acha pelo nome, sem depender do conteúdo', () => {
+    expect(indiceTemplatePorNome(lista, 'tr_ppci_ul_contagem')).toBe(1);
+    expect(indiceTemplatePorNome(lista, 'TR_PPCI_UL_Contagem.xml')).toBe(1);
+  });
+
+  it('devolve -1 quando não existe', () => {
+    expect(indiceTemplatePorNome(lista, 'Outro.xml')).toBe(-1);
+    expect(indiceTemplatePorNome(lista, '')).toBe(-1);
   });
 });
 

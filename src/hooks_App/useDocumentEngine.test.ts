@@ -82,14 +82,20 @@ describe('useDocumentEngine — template ativo coerente com a lista', () => {
     expect(storage.setLastTemplateId).toHaveBeenLastCalledWith(id);
   });
 
-  it('dois arquivos homônimos com conteúdos diferentes são modelos distintos', () => {
+  it('homônimo com conteúdo diferente ATUALIZA o modelo (regra original restaurada)', () => {
+    // Do início até 67d2244 a identidade era o NOME: reimportar o mesmo pacote
+    // depois de editá-lo substituía o XML salvo, mantendo id e dados. A auditoria
+    // trocou por conteúdo (id/conteúdo) e isso criava um segundo modelo homônimo.
     const { result } = renderEngine();
 
     act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo.xml'));
+    const idOriginal = result.current.currentTemplate.id;
+
     act(() => result.current.carregarXmlEJson(documento('Dois'), 'Modelo.xml'));
 
-    expect(result.current.customTemplates).toHaveLength(2);
-    expect(new Set(result.current.customTemplates.map(t => t.id)).size).toBe(2);
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.customTemplates[0].id).toBe(idOriginal);
+    expect(result.current.customTemplates[0].xml).toBe(documento('Dois'));
   });
 
   it('adicionarTemplateSilencioso também deduplica por conteúdo, não por nome', () => {
@@ -193,20 +199,22 @@ describe('useDocumentEngine — falha de gravação dos dados', () => {
   });
 });
 
-describe('useDocumentEngine — nomes repetidos no seletor', () => {
-  it('reimportar um arquivo homônimo com XML diferente entra como "(2)"', () => {
+describe('useDocumentEngine — reimportar o mesmo pacote', () => {
+  it('reimportar depois de editar ATUALIZA o modelo existente (nome e id preservados)', () => {
     const { result } = renderEngine();
 
     act(() => result.current.carregarXmlEJson(documento('Um'), 'TR_PPCI.xml'));
+    const idOriginal = result.current.currentTemplate.id;
+
     act(() => result.current.carregarXmlEJson(documento('Dois'), 'TR_PPCI.xml'));
 
-    // Dois modelos distintos (conteúdos diferentes) — mas nunca dois nomes iguais.
-    const nomes = result.current.customTemplates.map(t => t.nome);
-    expect(nomes).toHaveLength(2);
-    expect(new Set(nomes.map(n => n.toLowerCase())).size).toBe(2);
-    expect(nomes).toEqual(expect.arrayContaining(['TR_PPCI.xml', 'TR_PPCI (2).xml']));
-    // O template ativo é o que acabou de entrar, já desambiguado.
-    expect(result.current.currentTemplate.nome).toBe('TR_PPCI (2).xml');
+    // Comportamento original (do início até 67d2244): o nome identifica o modelo,
+    // então reimportar o pacote atualizado substitui o XML salvo em vez de duplicar.
+    expect(result.current.customTemplates).toHaveLength(1);
+    expect(result.current.customTemplates[0].id).toBe(idOriginal);
+    expect(result.current.customTemplates[0].nome).toBe('TR_PPCI.xml');
+    expect(result.current.customTemplates[0].xml).toBe(documento('Dois'));
+    expect(result.current.currentTemplate.id).toBe(idOriginal);
   });
 
   it('a cópia de um modelo nativo também não repete o nome de um customizado', () => {
