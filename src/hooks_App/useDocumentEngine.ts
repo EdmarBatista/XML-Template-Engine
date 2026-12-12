@@ -486,6 +486,58 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
     [commitTemplates, currentTemplate.id, handleSelectTemplate, showToast]
   );
 
+  /**
+   * Aplica um preenchimento JSON no modelo indicado pelo PRÓPRIO JSON (`xml`).
+   *
+   * O JSON exportado traz `{ xml: "<nome>.xml", dados }`. Até aqui esse nome era
+   * ignorado e o preenchimento caía sempre no modelo aberto. Agora, quando o nome
+   * citado existe na lista de customizados, o modelo é aberto e recebe os dados.
+   *
+   * Devolve `false` quando o modelo citado não está na lista (quem chamou decide o
+   * fallback) ou quando o XML dele não compila.
+   */
+  const aplicarJsonNoModeloPorNome = React.useCallback(
+    (nomeArquivo: string, dadosJson: DadosDocumento): boolean => {
+      const lista = templatesRef.current;
+      const index = indiceTemplatePorNome(lista, nomeArquivo);
+      if (index < 0) return false;
+
+      const alvo = lista[index];
+
+      try {
+        const doc = parseXmlDocument(alvo.xml);
+        const modeloAlvo = criarModeloIntermediario(doc, alvo.nome, alvo.xmlParts);
+
+        const novoEstado = construirEstadoInicial(modeloAlvo.formulario.campos);
+        Object.keys(dadosJson).forEach(k => {
+          if (k in novoEstado) novoEstado[k] = dadosJson[k];
+        });
+
+        setCurrentTemplate(alvo);
+        setRawXml(alvo.xml);
+        setXmlName(alvo.nome);
+        setXmlParts(alvo.xmlParts ?? null);
+        setModelo(modeloAlvo);
+        setXmlError(null);
+        StorageService.setLastTemplateId(alvo.id);
+
+        if (onNovoEstadoGerado) onNovoEstadoGerado(novoEstado);
+        StorageService.saveFormDataForTemplate(alvo.id, novoEstado);
+
+        showToast(`Preenchimento aplicado em "${alvo.nome}" (modelo aberto a partir do JSON).`);
+        return true;
+      } catch (err) {
+        setXmlError(motivoDoErro(err));
+        showToast(
+          `Não foi possível abrir o modelo "${alvo.nome}" citado no JSON: ` + motivoDoErro(err),
+          'erro'
+        );
+        return false;
+      }
+    },
+    [onNovoEstadoGerado, showToast]
+  );
+
   return {
     customTemplates,
     currentTemplate,
@@ -499,5 +551,6 @@ export function useDocumentEngine({ showToast, onNovoEstadoGerado }: UseDocument
     adicionarTemplateSilencioso,
     handleRemoveCustomTemplate,
     carregarXmlEJson,
+    aplicarJsonNoModeloPorNome,
   };
 }

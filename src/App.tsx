@@ -123,6 +123,7 @@ export default function App() {
     adicionarTemplateSilencioso,
     handleRemoveCustomTemplate,
     carregarXmlEJson,
+    aplicarJsonNoModeloPorNome,
   } = useDocumentEngine({
     showToast,
     onNovoEstadoGerado: resetFormState,
@@ -522,8 +523,11 @@ export default function App() {
     handleDrop,
   } = useFilePackageActions({
     setDados,
+    xmlName,
     carregarXmlEJson,
     adicionarTemplateSilencioso,
+    // JSON traz `{ xml: "<modelo>.xml", dados }`: aplica no modelo citado.
+    aplicarJsonNoModeloIndicado: aplicarJsonNoModeloPorNome,
     onWordFileDropped: (file: File) => setWordFileToConvert(file),
     showToast,
   });

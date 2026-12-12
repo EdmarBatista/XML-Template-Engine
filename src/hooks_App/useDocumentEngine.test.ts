@@ -241,3 +241,41 @@ describe('useDocumentEngine — reimportar o mesmo pacote', () => {
     expect(new Set(nomes).size).toBe(nomes.length);
   });
 });
+
+describe('useDocumentEngine — JSON indica o modelo (campo xml)', () => {
+  it('abre o modelo citado e aplica o preenchimento nele', () => {
+    const { result } = renderEngine();
+
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml'));
+    act(() => result.current.carregarXmlEJson(documento('Dois'), 'Modelo B.xml'));
+    const alvoB = result.current.customTemplates.find(t => t.nome === 'Modelo B.xml')!;
+
+    // Volta para o A: a aplicação pelo nome precisa TROCAR o modelo aberto.
+    const alvoA = result.current.customTemplates.find(t => t.nome === 'Modelo A.xml')!;
+    act(() => result.current.handleSelectTemplate(alvoA));
+    expect(result.current.xmlName).toBe('Modelo A.xml');
+
+    let aplicou = false;
+    act(() => {
+      aplicou = result.current.aplicarJsonNoModeloPorNome('Modelo B.xml', { nome: 'Ana' });
+    });
+
+    expect(aplicou).toBe(true);
+    expect(result.current.xmlName).toBe('Modelo B.xml');
+    expect(result.current.currentTemplate.id).toBe(alvoB.id);
+    expect(storage.saveFormDataForTemplate).toHaveBeenLastCalledWith(alvoB.id, expect.any(Object));
+  });
+
+  it('devolve false quando o modelo citado não existe (o chamador decide o fallback)', () => {
+    const { result } = renderEngine();
+    act(() => result.current.carregarXmlEJson(documento('Um'), 'Modelo A.xml'));
+
+    let aplicou = true;
+    act(() => {
+      aplicou = result.current.aplicarJsonNoModeloPorNome('Inexistente.xml', { nome: 'Ana' });
+    });
+
+    expect(aplicou).toBe(false);
+    expect(result.current.xmlName).toBe('Modelo A.xml');
+  });
+});

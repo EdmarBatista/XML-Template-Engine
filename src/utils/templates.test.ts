@@ -7,6 +7,7 @@ import {
   desambiguarNomesDeTemplates,
   indiceTemplatePorNome,
   nomeComSufixo,
+  nomeDoModeloNoJson,
   nomeLivreNaLista,
   normalizarNomeTemplate,
 } from './templates';
@@ -95,5 +96,21 @@ describe('desambiguarNomesDeTemplates', () => {
       'X (2).xml',
       'X (3).xml',
     ]);
+  });
+});
+
+describe('nomeDoModeloNoJson', () => {
+  it('lê o campo xml do payload exportado', () => {
+    expect(nomeDoModeloNoJson({ xml: ' TR_PPCI_UL_Contagem.xml ', dados: {} })).toBe(
+      'TR_PPCI_UL_Contagem.xml'
+    );
+  });
+
+  it('devolve vazio quando não há o campo (payload puro ou inválido)', () => {
+    expect(nomeDoModeloNoJson({ objeto: 'x' })).toBe('');
+    expect(nomeDoModeloNoJson({ xml: 42 })).toBe('');
+    expect(nomeDoModeloNoJson('texto')).toBe('');
+    expect(nomeDoModeloNoJson(null)).toBe('');
+    expect(nomeDoModeloNoJson([{ xml: 'x.xml' }])).toBe('');
   });
 });

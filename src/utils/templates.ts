@@ -75,3 +75,15 @@ export function desambiguarNomesDeTemplates(lista: TemplateItem[]): TemplateItem
     return t;
   });
 }
+
+/**
+ * Nome do modelo indicado no JSON de preenchimento (`{ xml: "Modelo.xml", dados }`).
+ *
+ * Devolve `''` quando o JSON não traz o campo (payload puro de dados) — nesse caso
+ * quem chamou mantém o comportamento antigo (aplicar no modelo aberto).
+ */
+export function nomeDoModeloNoJson(json: unknown): string {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return '';
+  const nome = (json as { xml?: unknown }).xml;
+  return typeof nome === 'string' ? nome.trim() : '';
+}

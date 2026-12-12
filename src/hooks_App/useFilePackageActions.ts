@@ -18,9 +18,14 @@ import { concatenarXmlsParticionados, extrairIndiceParteXml } from '../utils/xml
 
 import { motivoDoErro } from '../utils/erros';
 import { substituirDadosPeloJson } from '../utils/jsonDados';
+import { nomeDoModeloNoJson, normalizarNomeTemplate } from '../utils/templates';
 import type { ToastTipo } from '../hooks/useToast';
 interface UseFilePackageActionsProps {
   setDados: React.Dispatch<React.SetStateAction<DadosDocumento>>;
+  /** Nome do modelo aberto (para comparar com o `xml` citado no JSON). */
+  xmlName: string;
+  /** Abre o modelo citado no JSON e aplica o preenchimento nele. `false` = não existe. */
+  aplicarJsonNoModeloIndicado: (nome: string, dados: DadosDocumento) => boolean;
   carregarXmlEJson: (
     novoXml: string,
     nomeArquivoXml: string,
@@ -34,12 +39,53 @@ interface UseFilePackageActionsProps {
 
 export function useFilePackageActions({
   setDados,
+  xmlName,
+  aplicarJsonNoModeloIndicado,
   carregarXmlEJson,
   adicionarTemplateSilencioso,
   onWordFileDropped,
   showToast,
 }: UseFilePackageActionsProps) {
   const [isDraggingFile, setIsDraggingFile] = React.useState(false);
+
+  /**
+   * Aplica um preenchimento JSON respeitando o campo `xml` do próprio arquivo.
+   *
+   * O JSON exportado traz `{ xml: "Modelo.xml", dados }`. Se ele aponta um modelo
+   * diferente do aberto e esse modelo existe na lista, o app ABRE o modelo citado
+   * e aplica lá; caso contrário, aplica no modelo aberto (comportamento anterior).
+   */
+  const aplicarJsonRecebido = React.useCallback(
+    (jsonRecebido: unknown, mensagemNoModeloAberto: string): void => {
+      const comDados = jsonRecebido as { dados?: unknown } | null;
+      const payload =
+        comDados && typeof comDados === 'object' && comDados.dados ? comDados.dados : jsonRecebido;
+
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        showToast('O JSON deve ser um objeto de dados válido.', 'erro');
+        return;
+      }
+
+      const indicado = nomeDoModeloNoJson(jsonRecebido);
+      const apontaOutroModelo =
+        indicado !== '' && normalizarNomeTemplate(indicado) !== normalizarNomeTemplate(xmlName);
+
+      if (apontaOutroModelo && aplicarJsonNoModeloIndicado(indicado, payload as DadosDocumento)) {
+        return;
+      }
+
+      if (apontaOutroModelo) {
+        showToast(
+          `O modelo "${indicado}" citado no JSON não está na lista — aplicando no modelo aberto.`,
+          'erro'
+        );
+      }
+
+      setDados(substituirDadosPeloJson(payload as DadosDocumento));
+      showToast(mensagemNoModeloAberto);
+    },
+    [aplicarJsonNoModeloIndicado, xmlName, setDados, showToast]
+  );
 
   // Processa arquivo ZIP contendo XML (único ou partes) e JSON
   const processarArquivoZip = React.useCallback(
@@ -53,16 +99,14 @@ export function useFilePackageActions({
           carregarXmlEJson(xmlText, xmlFileName, jsonData, zipParts);
           showToast(`Pacote ZIP "${file.name}" carregado com sucesso!`);
         } else if (jsonData) {
-          const payload = jsonData.dados ? jsonData.dados : jsonData;
-          setDados(substituirDadosPeloJson(payload));
-          showToast('Preenchimento substituído pelo JSON do pacote.');
+          aplicarJsonRecebido(jsonData, 'Preenchimento substituído pelo JSON do pacote.');
         }
       } catch (err) {
         console.error(err);
         showToast('Erro ao ler arquivo ZIP: ' + motivoDoErro(err), 'erro');
       }
     },
-    [carregarXmlEJson, setDados, showToast]
+    [aplicarJsonRecebido, carregarXmlEJson, showToast]
   );
 
   // Processa lista de múltiplos arquivos XML e/ou JSON (Drop ou File Input)
@@ -170,15 +214,13 @@ export function useFilePackageActions({
 
       // Se for apenas arquivo JSON
       if (jsonData) {
-        const payload = jsonData.dados ? jsonData.dados : jsonData;
-        setDados(substituirDadosPeloJson(payload));
-        showToast('Preenchimento substituído pelo JSON carregado.');
+        aplicarJsonRecebido(jsonData, 'Preenchimento substituído pelo JSON carregado.');
         return;
       }
 
       showToast('Solte arquivos válidos (.xml, .json, .docx ou pacote .zip).', 'erro');
     },
-    [carregarXmlEJson, processarArquivoZip, setDados, showToast]
+    [aplicarJsonRecebido, carregarXmlEJson, processarArquivoZip, showToast]
   );
 
   // Upload de arquivo XML (ou seleção múltipla)
@@ -229,9 +271,7 @@ export function useFilePackageActions({
         const content = await FilePackageService.readFileAsText(file);
         const parsed = JSON.parse(content);
         if (parsed && typeof parsed === 'object') {
-          const payload = parsed.dados ? parsed.dados : parsed;
-          setDados(substituirDadosPeloJson(payload));
-          showToast('Preenchimento substituído pelo JSON importado.');
+          aplicarJsonRecebido(parsed, 'Preenchimento substituído pelo JSON importado.');
         }
       } catch (err) {
         showToast(
