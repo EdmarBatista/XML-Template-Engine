@@ -248,7 +248,7 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
         >
           <input
             type="time"
-            step="60"
+            step="1"
             value={formatarHora(valorTemp)}
             autoFocus
             onFocus={e => {
@@ -281,14 +281,10 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
     if (
       campo?.tipo === 'date' ||
       campo?.tipoInput === 'date' ||
-      filtro === 'data' ||
       filtro === 'dataPorExtenso'
     ) {
-      let dateVal = String(valorTemp || '');
-      if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateVal)) {
-        const [d, m, y] = dateVal.split('/');
-        dateVal = `${y}-${m}-${d}`;
-      }
+      // ISO puro: o input nativo espera aaaa-mm-dd e é isso que fica guardado.
+      const dateVal = String(valorTemp || '');
       return (
         <span
           ref={containerRef}
@@ -297,6 +293,8 @@ export const DocumentInlineVariable: React.FC<DocumentInlineVariableProps> = ({
         >
           <input
             type="date"
+            min={campo?.min === undefined ? undefined : String(campo.min)}
+            max={campo?.max === undefined ? undefined : String(campo.max)}
             value={dateVal}
             autoFocus
             onFocus={e => {

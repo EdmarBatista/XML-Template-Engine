@@ -39,6 +39,7 @@
 import { obterValorPorCaminho } from './caminhos';
 import { FormatoSecao, formatarRotuloSecao, letraAlfabetica, normalizarFormatoSecao } from './numbering';
 import { aplicarFiltroDocumento } from './mascaras';
+import { formatarDataParaExibicao } from './formatacao';
 import type { DadosDocumento, ValorCampo } from '../types';
 import { motivoDoErro } from './erros';
 
@@ -484,7 +485,11 @@ export function resolverVariaveisEmValor(
 
     let texto: string;
     try {
-      texto = filtro ? aplicarFiltroDocumento(bruto as ValorCampo, filtro) : String(bruto);
+      // Sem filtro, uma data ISO sai em dd/mm/aaaa (o valor guardado continua ISO). Com filtro,
+      // um resultado que volte em ISO (ex.: `somaMeses(1)`) recebe o mesmo tratamento.
+      texto = filtro
+        ? formatarDataParaExibicao(aplicarFiltroDocumento(bruto as ValorCampo, filtro))
+        : formatarDataParaExibicao(bruto as ValorCampo);
     } catch (err) {
       // Filtro desconhecido não pode derrubar a renderização do documento.
       console.warn('Filtro inválido em variável interpolada:', motivoDoErro(err));

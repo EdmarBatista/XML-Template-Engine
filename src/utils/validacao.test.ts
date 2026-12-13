@@ -118,4 +118,40 @@ describe('validarCampo — status e mensagem por tipo', () => {
     // sem tipoInput, "input" não impõe validação nenhuma
     expect(validarCampo(campo('input'), '11111111111')).toEqual({ valido: true });
   });
+
+  it('valida data pelo calendário, não só por "dia ≤ 31"', () => {
+    expect(validarCampo(campo('date'), '2026-08-12')).toEqual({ valido: true });
+    expect(validarCampo(campo('date'), '2024-02-29')).toEqual({ valido: true });
+    expect(validarCampo(campo('date'), '2026-02-29').msg).toContain('Dia inválido para fevereiro');
+    expect(validarCampo(campo('date'), '2026-04-31').msg).toContain('Dia inválido para abril');
+    expect(validarCampo(campo('date'), '2026-13-01').msg).toBe('Mês inválido: deve ser de 1 a 12');
+    expect(validarCampo(campo('date'), '1899-12-31').msg).toBe('Ano deve estar entre 1900 e 2100');
+    expect(validarCampo(campo('date'), '12/08/2026').msg).toBe(
+      'Data inválida: use o formato AAAA-MM-DD'
+    );
+  });
+
+  it('respeita min/max declarados no campo de data', () => {
+    const comFaixa: FieldMetadata = {
+      id: 'x',
+      label: 'X',
+      tipo: 'date',
+      min: '2026-01-01',
+      max: '2026-12-31',
+    };
+    expect(validarCampo(comFaixa, '2026-06-15')).toEqual({ valido: true });
+    expect(validarCampo(comFaixa, '2025-12-31').msg).toContain('anterior ao mínimo');
+    expect(validarCampo(comFaixa, '2027-01-01').msg).toContain('posterior ao máximo');
+  });
+
+  it('aceita só HH:MM ou HH:MM:SS na hora', () => {
+    expect(validarCampo(campo('hora'), '09:30')).toEqual({ valido: true });
+    expect(validarCampo(campo('hora'), '09:30:45')).toEqual({ valido: true });
+    for (const invalido of ['9:30', '9h30', '0930', '24:00', '09:60', '09:30:60']) {
+      expect(validarCampo(campo('hora'), invalido).valido, invalido).toBe(false);
+    }
+    expect(validarCampo(campo('hora'), '9h30').msg).toBe(
+      'Horário inválido: use HH:MM (ou HH:MM:SS)'
+    );
+  });
 });

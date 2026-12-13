@@ -2,7 +2,6 @@ import React from 'react';
 import { TableColumnMetadata, ValorCampo, DadosDocumento } from '../../../types';
 import {
   aplicarMascaraCampo,
-  converterFormatoData,
   exibirValorComMascara,
   formatarHora,
   normalizarValorCampo,
@@ -399,8 +398,10 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
             <input
               ref={inputRef as React.Ref<HTMLInputElement>}
               type="date"
+              min={colMeta?.min === undefined ? undefined : String(colMeta.min)}
+              max={colMeta?.max === undefined ? undefined : String(colMeta.max)}
               autoFocus
-              value={converterFormatoData(valorTemp, 'ISO')}
+              value={String(valorTemp ?? '')}
               onChange={e => {
                 const val = e.target.value;
                 setValorTemp(val);
@@ -415,7 +416,7 @@ export const DocumentTableCell: React.FC<DocumentTableCellProps> = ({
             <input
               ref={inputRef as React.Ref<HTMLInputElement>}
               type="time"
-              step="60"
+              step="1"
               autoFocus
               value={formatarHora(valorTemp)}
               onChange={e => {

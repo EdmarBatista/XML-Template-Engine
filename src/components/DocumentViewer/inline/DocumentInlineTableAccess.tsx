@@ -6,7 +6,6 @@ import {
   formatarHora,
   normalizarValorCampo,
   obterTipoEfetivoColuna,
-  converterFormatoData,
 } from '../../../utils/documentUtils';
 
 /**
@@ -454,8 +453,10 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
         >
           <input
             type="date"
+            min={colMeta?.min === undefined ? undefined : String(colMeta.min)}
+            max={colMeta?.max === undefined ? undefined : String(colMeta.max)}
             autoFocus
-            value={converterFormatoData(valorTemp, 'ISO')}
+            value={String(valorTemp ?? '')}
             onChange={e => setValorTemp(e.target.value)}
             onBlur={salvar}
             onKeyDown={e => {
@@ -478,7 +479,7 @@ export const DocumentInlineTableAccess: React.FC<DocumentInlineTableAccessProps>
         >
           <input
             type="time"
-            step="60"
+            step="1"
             autoFocus
             value={formatarHora(valorTemp)}
             onChange={e => setValorTemp(e.target.value)}

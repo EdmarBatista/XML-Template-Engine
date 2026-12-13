@@ -30,7 +30,7 @@ export const catalogoCompletoTags: TemplateItem = {
             <number id="campo_numero_decimal" label="Número Decimal" min="0" max="100" step="0.5" placeholder="15.5" descricao="Tag number decimal com step fracionado"/>
             <date id="campo_data_registro" label="Data de Registro" descricao="Tag date com calendário nativo"/>
             <number id="campo_hora_inicio" label="Horário de Início" tipo="hora" placeholder="08:00" descricao="Horário não é tag nova: é number com tipo=&quot;hora&quot;, que abre seletor de horário"/>
-            <number id="campo_hora_fim" label="Horário de Fim" tipo="hora" placeholder="17:30" descricao="Aceita 9:30, 9h30, 0930 ou 09:30:00 e normaliza ao sair"/>
+            <number id="campo_hora_fim" label="Horário de Fim" tipo="hora" placeholder="17:30" descricao="Formato estrito HH:MM (ou HH:MM:SS); 9h30 e 0930 são rejeitados"/>
         </grupo>
 
         <grupo titulo="Campos de Opções (Checkbox, Select e Radio)">
@@ -279,7 +279,7 @@ export const catalogoCompletoTags: TemplateItem = {
                         <celula>{{linha.col_prioridade}}</celula>
                         <celula>{{linha.col_qtd}}</celula>
                         <celula>R$ {{linha.col_valor | moeda}}</celula>
-                        <celula>{{linha.col_data | data}}</celula>
+                        <celula>{{linha.col_data}}</celula>
                         <celula>{{linha.col_status}}</celula>
                         <celula>{{linha.col_observacao}}</celula>
                     </linha>
@@ -515,8 +515,10 @@ export const catalogoCompletoTags: TemplateItem = {
             <p>Campo input monetário formatado (campo_moeda_input): R$ {{campo_moeda_input | moeda}} (<i>{{campo_moeda_input | moedaPorExtenso}}</i>)</p>
             <p>Campo número monetário formatado (campo_valor_moeda): R$ {{campo_valor_moeda | moeda}} (<i>{{campo_valor_moeda | moedaPorExtenso}}</i>)</p>
             <p>Campo número decimal: {{campo_numero_decimal}}</p>
-            <p>Filtro de data padrão (DD/MM/AAAA): {{campo_data_registro | data}}</p>
+            <p>Data exibida automaticamente em DD/MM/AAAA: {{campo_data_registro}}</p>
             <p>Filtro de data por extenso: {{campo_data_registro | dataPorExtenso}}</p>
+            <p>Partes da data: dia {{campo_data_registro | dia}}, mês {{campo_data_registro | mes}} ({{campo_data_registro | mesPorExtenso}}) e ano {{campo_data_registro | ano}}</p>
+            <p>Aritmética de datas: +30 dias {{campo_data_registro | somaDias(30)}}; +1 mês por extenso {{campo_data_registro | somaMeses(1) | dataPorExtenso}}</p>
             <p>Filtro de número por extenso: {{campo_numero_simples | numeroPorExtenso}}</p>
             <p>Filtro de número por extenso com decimais: {{campo_numero_decimal | numeroPorExtenso}} (15,5 vira quinze vírgula cinco; 0,05 vira zero vírgula zero cinco)</p>
             <p>Filtro de horário normalizado em HH:MM: {{campo_hora_inicio | hora}}</p>
@@ -535,7 +537,7 @@ export const catalogoCompletoTags: TemplateItem = {
             <p>Primeiro elemento por índice de linha (tabela[0].coluna): {{tabela_itens[0].col_nome}}</p>
             <p>Categoria do primeiro item: {{tabela_itens.col_categoria[0]}} (Prioridade: {{tabela_itens.col_prioridade[0]}})</p>
             <p>Quantidade do primeiro item: {{tabela_itens.col_qtd[0]}} un.</p>
-            <p>Data limite do primeiro item: {{tabela_itens.col_data[0] | data}}</p>
+            <p>Data limite do primeiro item: {{tabela_itens.col_data[0]}}</p>
             <p>Status concluído do primeiro item: {{tabela_itens.col_status[0]}}</p>
             <p>Observação do primeiro item: {{tabela_itens.col_observacao[0]}}</p>
             <p>Valores concatenados de toda a coluna de nomes (tabela.coluna): {{tabela_itens.col_nome}}</p>
@@ -548,7 +550,7 @@ export const catalogoCompletoTags: TemplateItem = {
         <secao titulo="CONDICIONAIS E FOREACH INLINE NO FLUXO DO PARÁGRAFO" numerar="true">
             <p><b>Condicional Inline:</b> O status operacional atual deste documento é: <if expr="opt_urgente == true"><mark><b>[PRIORIDADE MÁXIMA / URGENTE]</b></mark></if><if expr="opt_urgente == false">[ROTINA NORMAL / REGULAR]</if>.</p>
 
-            <p><b>Repetição Inline (Foreach dentro do parágrafo):</b> Os itens cadastrados são: <foreach lista="tabela_itens" var="it"><b>{{it.col_nome}}</b> (R$ {{it.col_valor | moeda}} - Prazo: {{it.col_data | data}})<if expr="it._indice &lt; 3">; </if></foreach>.</p>
+            <p><b>Repetição Inline (Foreach dentro do parágrafo):</b> Os itens cadastrados são: <foreach lista="tabela_itens" var="it"><b>{{it.col_nome}}</b> (R$ {{it.col_valor | moeda}} - Prazo: {{it.col_data}})<if expr="it._indice &lt; 3">; </if></foreach>.</p>
         </secao>
 
         <!-- ================================================================= -->
@@ -616,7 +618,7 @@ export const catalogoCompletoTags: TemplateItem = {
                 <linha>
                     <celula>campo_data_registro</celula>
                     <celula>date</celula>
-                    <celula>{{campo_data_registro | data}}</celula>
+                    <celula>{{campo_data_registro}}</celula>
                 </linha>
                 <linha>
                     <celula>campo_textarea_pequeno</celula>
@@ -688,7 +690,7 @@ export const catalogoCompletoTags: TemplateItem = {
   "campo_hora_fim": "17:30",
   "campo_lista_csv": "Item A, Item B, Item C",
   "contatos": [
-    { "col_cpf": "12345678900", "col_cep": "70040010", "col_email": "contato@orgao.gov.br", "col_hora": "9h30", "col_texto": "Contato principal", "col_uf": "DF" }
+    { "col_cpf": "12345678900", "col_cep": "70040010", "col_email": "contato@orgao.gov.br", "col_hora": "09:30", "col_texto": "Contato principal", "col_uf": "DF" }
   ],
   "campo_textarea_pequeno": "Texto descritivo curto para validação de área de texto.",
   "campo_textarea_grande": "Texto detalhado com múltiplas linhas para testar renderização e exportação contínua de parágrafos.",

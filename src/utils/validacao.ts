@@ -2,6 +2,8 @@ import type { ValorCampo } from '../types';
 
 
 import { normalizarDigitos } from './mascaras';
+import { validarDataIso } from './datas';
+import { normalizarHora } from './formatacao';
 
 export function validarEmail(email: ValorCampo): boolean {
   if (email === null || email === undefined) return false;
@@ -105,6 +107,16 @@ export function validarCampo(
     if (digitos.length < 10 || digitos.length > 11) {
       return { valido: false, msg: 'Telefone deve conter 10 ou 11 dígitos' };
     }
+  }
+  if (tipoEfetivo === 'date') {
+    // Calendário de verdade (31/04 e 29/02 em ano comum são inválidos) + faixa `min`/`max`.
+    return validarDataIso(v, {
+      min: campo.min === undefined ? undefined : String(campo.min),
+      max: campo.max === undefined ? undefined : String(campo.max),
+    });
+  }
+  if (tipoEfetivo === 'hora' && !normalizarHora(v)) {
+    return { valido: false, msg: 'Horário inválido: use HH:MM (ou HH:MM:SS)' };
   }
   return { valido: true };
 }

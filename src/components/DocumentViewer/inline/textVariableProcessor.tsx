@@ -1,7 +1,7 @@
 import React from 'react';
 import type { NumberingContext } from '../../../types';
 import { FormStructure, ContextoLocal, DadosDocumento, ValorCampo } from '../../../types';
-import { aplicarFiltroDocumento, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
+import { aplicarFiltroDocumento, formatarDataParaExibicao, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
 import { contarQuebrasNumeradas, resolverVariaveisEmValor } from '../../../utils/markupValorVariavel';
 import { DocumentInlineTableAccess } from './DocumentInlineTableAccess';
 import { DocumentInlineVariable } from './DocumentInlineVariable';
@@ -62,7 +62,14 @@ export function processarTextoComVariaveis({
     const filtro = match[2]?.trim();
     const isLocalVar = ctxLocal && Object.prototype.hasOwnProperty.call(ctxLocal, chave);
     let valorBruto = escopo[chave] !== undefined ? escopo[chave] : obterValorPorCaminho(escopo, chave);
-    const valorFormatado = filtro ? aplicarFiltroDocumento(valorBruto, filtro) : valorBruto;
+    // Sem filtro, a data ISO já aparece em dd/mm/aaaa (o valor guardado continua ISO).
+    // Com filtro, o resultado que volta em ISO (ex.: `somaMeses(1)`) recebe o mesmo tratamento;
+    // texto já formatado (`mesPorExtenso`, `dataPorExtenso`) passa intacto.
+    const valorFormatado = filtro
+      ? formatarDataParaExibicao(aplicarFiltroDocumento(valorBruto, filtro))
+      : typeof valorBruto === 'string'
+      ? formatarDataParaExibicao(valorBruto)
+      : valorBruto;
 
     const primeiroSegmentoCaminho = chave.includes('.') ? chave.split('.')[0] : chave;
     const ehCelulaForeachPorPonto =

@@ -1,5 +1,15 @@
 
 import type { ValorCampo } from '../types';
+import {
+  dataParaIso,
+  formatarDataBr,
+  formatarDataPorExtenso,
+  nomeMes,
+  parseDataIso,
+  somarAnos as somarAnosCivil,
+  somarDias as somarDiasCivil,
+  somarMeses as somarMesesCivil,
+} from './datas';
 
 export function formatarMoeda(valor: ValorCampo): string {
   if (valor === null || valor === undefined || valor === '') {
@@ -25,69 +35,81 @@ export function formatarMoeda(valor: ValorCampo): string {
 }
 
 
-export function converterFormatoData(data: ValorCampo, formatoDestino: 'BR' | 'ISO' | 'US' = 'BR'): string {
-  if (data === null || data === undefined || data === '') {
-    return '';
-  }
-
-  const str = String(data).trim();
-
-  // ISO -> BR (2026-08-12 -> 12/08/2026)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-    const [ano, mes, dia] = str.split('-');
-    return formatoDestino === 'ISO' || formatoDestino === 'US' ? str : `${dia}/${mes}/${ano}`;
-  }
-
-  // BR -> ISO (12/08/2026 -> 2026-08-12)
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
-    const [dia, mes, ano] = str.split('/');
-    return formatoDestino === 'BR' ? str : `${ano}-${mes}-${dia}`;
-  }
-
-  return str;
+/** `2026-08-12` → `12 de agosto de 2026`. O armazenamento é ISO (BR não é aceito). */
+export function dataPorExtenso(valor: ValorCampo): string {
+  return formatarDataPorExtenso(parseDataIso(valor));
 }
 
+/**
+ * Exibição automática da data: valor ISO válido sai `dd/mm/aaaa` sem precisar de filtro.
+ * Qualquer outro texto volta intacto (o armazenamento continua ISO).
+ */
+export function formatarDataParaExibicao(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? formatarDataBr(data) : String(valor ?? '');
+}
 
-export function dataPorExtenso(dataInput: ValorCampo): string {
-  if (!dataInput) return '';
+/** `2026-08-12` → `08` (mês com dois dígitos). */
+export function mesDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? String(data.mes).padStart(2, '0') : '';
+}
 
-  let data: Date | null = null;
+/** `2026-08-12` → `12`. */
+export function diaDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? String(data.dia).padStart(2, '0') : '';
+}
 
-  if (dataInput instanceof Date) {
-    data = dataInput;
-  } else if (typeof dataInput === 'string') {
-    const str = dataInput.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-      const [ano, mes, dia] = str.split('-').map(Number);
-      data = new Date(ano, mes - 1, dia);
-    } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(str)) {
-      const [dia, mes, ano] = str.split('/').map(Number);
-      data = new Date(ano, mes - 1, dia);
-    } else {
-      data = new Date(str);
-    }
-  }
+/** `2026-08-12` → `2026`. */
+export function anoDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? String(data.ano) : '';
+}
 
-  if (!data || isNaN(data.getTime())) {
-    return '';
-  }
+/** `2026-08-12` → `agosto`. */
+export function mesPorExtensoDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? nomeMes(data.mes) : '';
+}
 
-  const meses = [
-    'janeiro',
-    'fevereiro',
-    'março',
-    'abril',
-    'maio',
-    'junho',
-    'julho',
-    'agosto',
-    'setembro',
-    'outubro',
-    'novembro',
-    'dezembro',
-  ];
+/** `2026-08-12` → `doze`. */
+export function diaPorExtensoDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? numeroPorExtenso(data.dia) : '';
+}
 
-  return `${data.getDate()} de ${meses[data.getMonth()]} de ${data.getFullYear()}`;
+/** `2026-08-12` → `dois mil e vinte e seis`. */
+export function anoPorExtensoDe(valor: ValorCampo): string {
+  const data = parseDataIso(valor);
+  return data ? numeroPorExtenso(data.ano) : '';
+}
+
+export type OperacaoData = 'dias' | 'meses' | 'anos';
+
+/**
+ * Aritmética de calendário; devolve o resultado em **ISO** para permitir encadear
+ * com `dataPorExtenso`, `mesPorExtenso` etc. Entrada inválida → ''.
+ *
+ * Dias seguem o calendário (25/11 + 10 = 05/12); meses e anos fazem clamp no último
+ * dia válido (31/01 + 1 mês = 28/02; 29/02/2024 + 1 ano = 28/02/2025).
+ */
+export function aplicarAritmeticaData(
+  valor: ValorCampo,
+  operacao: OperacaoData,
+  quantidade: number
+): string {
+  const data = parseDataIso(valor);
+  if (!data || !Number.isFinite(quantidade)) return '';
+
+  const resultado =
+    operacao === 'dias'
+      ? somarDiasCivil(data, quantidade)
+      : operacao === 'meses'
+      ? somarMesesCivil(data, quantidade)
+      : somarAnosCivil(data, quantidade);
+
+  return dataParaIso(resultado);
 }
 
 
@@ -406,48 +428,53 @@ export function converterParaRomano(numeroInput: ValorCampo): string {
 export interface HoraNormalizada {
   horas: number;
   minutos: number;
+  /** Presente apenas quando a entrada trouxe segundos (`HH:MM:SS`). */
+  segundos?: number;
 }
 
 /**
- * Aceita 09:30, 9:30, 09h30, 9h30min, 09h, 0930 e 930.
- * Devolve null quando o valor não representa uma hora válida (0–23 / 0–59).
+ * Formato ÚNICO aceito: `HH:MM` ou `HH:MM:SS` (24h, dois dígitos em cada campo).
+ * Qualquer outra forma (`9:30`, `9h30`, `0930`, `9h`) é inválida — devolve null.
  */
 export function normalizarHora(valor: ValorCampo): HoraNormalizada | null {
   if (valor === null || valor === undefined || valor === '') return null;
-  const texto = String(valor).trim().toLowerCase();
 
-  let match = texto.match(/^(\d{1,2}):(\d{1,2})(?::\d{1,2})?$/);
-  if (!match) match = texto.match(/^(\d{1,2})\s*h(?:\s*(\d{1,2}))?(?:\s*min)?$/);
-  if (!match) match = texto.match(/^(\d{1,2})(\d{2})$/);
+  const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(valor).trim());
   if (!match) return null;
 
   const horas = Number(match[1]);
-  const minutos = match[2] !== undefined ? Number(match[2]) : 0;
-  if (!Number.isFinite(horas) || !Number.isFinite(minutos)) return null;
-  if (horas < 0 || horas > 23 || minutos < 0 || minutos > 59) return null;
-  return { horas, minutos };
+  const minutos = Number(match[2]);
+  const segundos = match[3] !== undefined ? Number(match[3]) : undefined;
+
+  if (horas > 23 || minutos > 59) return null;
+  if (segundos !== undefined && segundos > 59) return null;
+
+  return segundos === undefined ? { horas, minutos } : { horas, minutos, segundos };
 }
 
-/** Normaliza a hora para HH:MM; devolve o valor original se não for uma hora válida. */
+/** Normaliza para `HH:MM` (ou `HH:MM:SS`, se houver segundos); inválida → ''. */
 export function formatarHora(valor: ValorCampo): string {
-  if (valor === null || valor === undefined || valor === '') return '';
   const hora = normalizarHora(valor);
-  if (!hora) return String(valor);
-  return `${String(hora.horas).padStart(2, '0')}:${String(hora.minutos).padStart(2, '0')}`;
+  if (!hora) return '';
+
+  const base = `${String(hora.horas).padStart(2, '0')}:${String(hora.minutos).padStart(2, '0')}`;
+  return hora.segundos === undefined
+    ? base
+    : `${base}:${String(hora.segundos).padStart(2, '0')}`;
 }
 
-/** Ex.: 9:00 -> "9 horas"; 9:30 -> "9 horas e 30 minutos"; 0:30 -> "30 minutos". */
+/** Ex.: `09:00` → "9 horas"; `09:30` → "9 horas e 30 minutos"; `09:30:15` → "9 horas, 30 minutos e 15 segundos". */
 export function horaPorExtenso(valor: ValorCampo): string {
   const hora = normalizarHora(valor);
   if (!hora) return '';
 
   const partes: string[] = [];
-  if (hora.horas > 0) {
-    partes.push(`${hora.horas} ${hora.horas === 1 ? 'hora' : 'horas'}`);
-  }
-  if (hora.minutos > 0) {
-    partes.push(`${hora.minutos} ${hora.minutos === 1 ? 'minuto' : 'minutos'}`);
-  }
-  return partes.length > 0 ? partes.join(' e ') : '0 hora';
+  if (hora.horas > 0) partes.push(`${hora.horas} ${hora.horas === 1 ? 'hora' : 'horas'}`);
+  if (hora.minutos > 0) partes.push(`${hora.minutos} ${hora.minutos === 1 ? 'minuto' : 'minutos'}`);
+  if (hora.segundos) partes.push(`${hora.segundos} ${hora.segundos === 1 ? 'segundo' : 'segundos'}`);
+
+  if (partes.length === 0) return '0 hora';
+  if (partes.length === 1) return partes[0];
+  return `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}`;
 }
 

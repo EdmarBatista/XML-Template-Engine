@@ -1,6 +1,22 @@
 
 
-import { converterFormatoData, dataPorExtenso, formatarHora, horaPorExtenso, formatarMoeda, limparSimboloMoeda, numeroPorExtenso, moedaPorExtenso, converterParaRomano } from './formatacao';
+import {
+  anoDe,
+  anoPorExtensoDe,
+  aplicarAritmeticaData,
+  dataPorExtenso,
+  diaDe,
+  diaPorExtensoDe,
+  formatarHora,
+  horaPorExtenso,
+  formatarMoeda,
+  limparSimboloMoeda,
+  mesDe,
+  mesPorExtensoDe,
+  numeroPorExtenso,
+  moedaPorExtenso,
+  converterParaRomano,
+} from './formatacao';
 
 export function formatarCPF(valor: ValorCampo): string {
   if (valor === null || valor === undefined) return '';
@@ -146,27 +162,37 @@ export function normalizarValorCampo(valor: ValorCampo, tipo: DocumentFilterType
 }
 
 
-export function aplicarFiltroDocumento(valor: ValorCampo, filtro: DocumentFilterType | string): string {
-  if (valor === null || valor === undefined || valor === '') {
-    return '';
-  }
+/** Nome do filtro com argumentos opcionais: `somaMeses(1)`. */
+const RE_FILTRO = /^([a-zA-ZÀ-ÿ][\wÀ-ÿ]*)\s*(?:\((.*)\))?$/;
 
-  switch (filtro) {
+/**
+ * Aplica UM filtro. Filtros de formatação devolvem texto final; os de aritmética
+ * devolvem a data em ISO, para permitir encadeamento com os demais.
+ */
+function aplicarFiltroUnico(valor: ValorCampo, segmento: string): string {
+  const match = RE_FILTRO.exec(segmento.trim());
+  const chave = (match?.[1] ?? segmento).trim().toLowerCase();
+  const quantidade = Number(
+    (match?.[2] ?? '')
+      .split(',')
+      .map(a => a.trim())
+      .filter(Boolean)[0]
+  );
+
+  switch (chave) {
     case 'moeda': {
       const bruto = normalizarValorCampo(valor, 'moeda');
       return formatarMoeda(bruto);
     }
-    case 'data':
-      return converterFormatoData(valor, 'BR');
-    case 'dataPorExtenso':
+    case 'dataporextenso':
       return dataPorExtenso(valor);
     case 'hora':
       return formatarHora(valor);
-    case 'horaPorExtenso':
+    case 'horaporextenso':
       return horaPorExtenso(valor);
-    case 'numeroPorExtenso':
+    case 'numeroporextenso':
       return numeroPorExtenso(valor);
-    case 'moedaPorExtenso':
+    case 'moedaporextenso':
       return moedaPorExtenso(valor);
     case 'romano':
       return converterParaRomano(valor);
@@ -180,9 +206,64 @@ export function aplicarFiltroDocumento(valor: ValorCampo, filtro: DocumentFilter
       return formatarTelefone(valor);
     case 'email':
       return String(valor);
+
+    // Partes da data (entrada sempre ISO: aaaa-mm-dd)
+    case 'dia':
+      return diaDe(valor);
+    case 'mes':
+      return mesDe(valor);
+    case 'ano':
+      return anoDe(valor);
+    case 'diaporextenso':
+      return diaPorExtensoDe(valor);
+    case 'mesporextenso':
+      return mesPorExtensoDe(valor);
+    case 'anoporextenso':
+      return anoPorExtensoDe(valor);
+
+    // Aritmética de calendário (devolve ISO, para encadear)
+    case 'somadias':
+      return aplicarAritmeticaData(valor, 'dias', quantidade);
+    case 'somameses':
+      return aplicarAritmeticaData(valor, 'meses', quantidade);
+    case 'somaanos':
+      return aplicarAritmeticaData(valor, 'anos', quantidade);
+    case 'subtrairdias':
+      return aplicarAritmeticaData(valor, 'dias', -quantidade);
+    case 'subtrairmeses':
+      return aplicarAritmeticaData(valor, 'meses', -quantidade);
+    case 'subtrairanos':
+      return aplicarAritmeticaData(valor, 'anos', -quantidade);
+
     default:
       return String(valor);
   }
+}
+
+/**
+ * Aplica o filtro (ou a cadeia de filtros) da variável.
+ *
+ * Suporta encadeamento separado por `|`: `{{data | somaMeses(1) | mesPorExtenso}}`.
+ * O filtro `data` foi removido — a data é formatada automaticamente na exibição.
+ */
+export function aplicarFiltroDocumento(valor: ValorCampo, filtro: DocumentFilterType | string): string {
+  if (valor === null || valor === undefined || valor === '') {
+    return '';
+  }
+
+  const segmentos = String(filtro ?? '')
+    .split('|')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (segmentos.length === 0) return String(valor);
+
+  let resultado = String(valor);
+  for (const segmento of segmentos) {
+    resultado = aplicarFiltroUnico(resultado, segmento);
+    if (resultado === '') return '';
+  }
+  return resultado;
 }
 
 /**

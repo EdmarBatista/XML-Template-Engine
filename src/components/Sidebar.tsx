@@ -282,6 +282,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             campo={campo}
             valor={valor}
             onChange={onChange}
+            statusValidacao={statusValidacao}
           />
         )}
 
@@ -290,6 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             campo={campo}
             valor={valor}
             onChange={onChange}
+            statusValidacao={statusValidacao}
           />
         )}
 

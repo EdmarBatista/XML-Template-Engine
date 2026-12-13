@@ -166,7 +166,7 @@ export const termoReferencia: TemplateItem =
         Unidade Administrativa: <b>{{unidade}}</b>.
         Responsável pela elaboração: <i>{{responsavel}}</i>.
         Processo Administrativo nº <u>{{processo}}</u>.
-        Data de elaboração: <b>{{data | data}}</b>.
+        Data de elaboração: <b>{{data}}</b>.
         Data por extenso: <b>{{data | dataPorExtenso}}</b>.
         Descrição da unidade: {{descricao_unidade}}.
         E-mail do responsável: <b>{{email_responsavel | email}}</b>.
@@ -301,10 +301,10 @@ export const termoReferencia: TemplateItem =
         <if expr="prazo_execucao_dias > 30">
             O prazo de execução é inferior a trinta dias.
         </if>
-        A vigência da contratação será de <b>{{vigencia}}</b>, contados a partir de <b>{{inicio_execucao | data}}</b>.
+        A vigência da contratação será de <b>{{vigencia}}</b>, contados a partir de <b>{{inicio_execucao}}</b>.
         Início da execução por extenso: <b>{{inicio_execucao | dataPorExtenso}}</b>.
         Término da execução por extenso: <b>{{fim_execucao | dataPorExtenso}}</b>.
-        A previsão para término da execução será em <b>{{fim_execucao | data}}</b>.
+        A previsão para término da execução será em <b>{{fim_execucao}}</b>.
         Os prazos poderão ser alterados somente nas hipóteses admitidas pela legislação aplicável e desde que devidamente justificadas e formalizadas.
         </secao>
 
@@ -447,7 +447,7 @@ export const termoReferencia: TemplateItem =
             </linha>
             <linha>
                 <celula>Data de elaboração</celula>
-                <celula>{{data | data}}</celula>
+                <celula>{{data}}</celula>
             </linha>
             <linha>
                 <celula>Data por extenso</celula>
@@ -486,7 +486,7 @@ export const termoReferencia: TemplateItem =
         Variável com itálico: <i>{{objeto}}</i>.
         Variável sublinhada: <u>{{objeto}}</u>.
         Variável monetária: <b>R$ {{valor_estimado | moeda}}</b>.
-        Data curta: <b>{{data | data}}</b>.
+        Data curta: <b>{{data}}</b>.
         Data extensa: <b>{{data | dataPorExtenso}}</b>.
         Número por extenso: <b>{{quantidade_total | numeroPorExtenso}}</b>.
         Número romano: <b>{{quantidade_total | romano}}</b>.

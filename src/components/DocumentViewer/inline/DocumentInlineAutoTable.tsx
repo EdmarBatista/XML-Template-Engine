@@ -1,7 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { FormStructure, DadosDocumento, ValorCampo } from '../../../types';
-import { aplicarFiltroDocumento, obterTipoEfetivoColuna } from '../../../utils/documentUtils';
+import { aplicarFiltroDocumento, formatarDataParaExibicao, obterTipoEfetivoColuna } from '../../../utils/documentUtils';
 import { DocumentTableCell } from './DocumentTableCell';
 
 export interface DocumentInlineAutoTableProps {
@@ -115,6 +115,9 @@ export const DocumentInlineAutoTable: React.FC<DocumentInlineAutoTableProps> = (
                   if (val !== null && val !== undefined && val !== '') {
                     if (['moeda', 'cpf', 'cnpj', 'cep', 'telefone', 'hora'].includes(colTipoEfetivo)) {
                       formattedVal = aplicarFiltroDocumento(val, colTipoEfetivo);
+                    } else if (colTipoEfetivo === 'date') {
+                      // Data em ISO vira dd/mm/aaaa na tela; o dado guardado continua ISO.
+                      formattedVal = formatarDataParaExibicao(val);
                     } else if (colTipoEfetivo === 'number') {
                       formattedVal = typeof val === 'number' ? String(val) : String(val);
                     } else if (typeof val === 'boolean') {

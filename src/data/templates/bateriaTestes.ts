@@ -71,7 +71,7 @@ export const bateriaTestes: TemplateItem =
         </secao>
 
         <secao titulo="Data e documentos">
-            Data: <b>{{data | data}}</b>.
+            Data: <b>{{data}}</b>.
             Data por extenso: <i>{{data | dataPorExtenso}}</i>.
             CNPJ: <b>{{cnpj | cnpj}}</b>.
             CEP: <b>{{cep | cep}}</b>.

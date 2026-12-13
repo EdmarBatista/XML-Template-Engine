@@ -165,6 +165,8 @@ export const TableFieldInput: React.FC<TableFieldInputProps> = ({
                       ) : colTipo === 'date' ? (
                         <input
                           type="date"
+                          min={col.min === undefined ? undefined : String(col.min)}
+                          max={col.max === undefined ? undefined : String(col.max)}
                           value={valorCelula}
                           onChange={e => handleCellChange(lIdx, col.id, e.target.value, colTipo)}
                           className="w-full text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"
@@ -172,7 +174,7 @@ export const TableFieldInput: React.FC<TableFieldInputProps> = ({
                       ) : colTipo === 'hora' ? (
                         <input
                           type="time"
-                          step="60"
+                          step="1"
                           value={formatarHora(valorCelula)}
                           onChange={e => handleCellChange(lIdx, col.id, e.target.value, colTipo)}
                           className="w-full text-xs text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 cursor-pointer"

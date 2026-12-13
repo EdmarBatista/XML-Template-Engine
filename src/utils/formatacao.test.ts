@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  converterFormatoData,
+  anoDe,
+  anoPorExtensoDe,
+  aplicarAritmeticaData,
   converterParaRomano,
   dataPorExtenso,
+  diaDe,
+  diaPorExtensoDe,
   formatarHora,
   formatarMoeda,
+  formatarDataParaExibicao,
   horaPorExtenso,
+  mesDe,
+  mesPorExtensoDe,
   moedaPorExtenso,
   numeroPorExtenso,
   parseNumeroMoeda,
@@ -33,43 +40,79 @@ describe('formatarMoeda', () => {
   });
 });
 
-describe('converterFormatoData', () => {
-  it('converte ISO para BR por padrão', () => {
-    expect(converterFormatoData('2026-08-12')).toBe('12/08/2026');
+describe('dataPorExtenso', () => {
+  it('escreve a data ISO em português', () => {
+    expect(dataPorExtenso('2026-08-12')).toBe('12 de agosto de 2026');
+    expect(dataPorExtenso('2026-03-01')).toBe('1 de março de 2026');
   });
 
-  it('converte BR para ISO quando pedido', () => {
-    expect(converterFormatoData('12/08/2026', 'ISO')).toBe('2026-08-12');
+  it('não aceita BR nem Date (armazenamento é ISO puro)', () => {
+    expect(dataPorExtenso('12/08/2026')).toBe('');
+    expect(dataPorExtenso(new Date(2026, 0, 5))).toBe('');
   });
 
-  it('mantém o ISO quando o destino é ISO ou US', () => {
-    expect(converterFormatoData('2026-08-12', 'ISO')).toBe('2026-08-12');
-    // US não faz MM/DD/YYYY: devolve o próprio ISO
-    expect(converterFormatoData('2026-08-12', 'US')).toBe('2026-08-12');
-    expect(converterFormatoData('12/08/2026', 'US')).toBe('2026-08-12');
-  });
-
-  it('devolve o texto original quando não reconhece o formato', () => {
-    expect(converterFormatoData('12 de agosto')).toBe('12 de agosto');
-    expect(converterFormatoData('')).toBe('');
+  it('devolve vazio para valor vazio, inválido ou fora do calendário', () => {
+    expect(dataPorExtenso('')).toBe('');
+    expect(dataPorExtenso(null)).toBe('');
+    expect(dataPorExtenso('2026-02-29')).toBe('');
+    expect(dataPorExtenso('não é data')).toBe('');
   });
 });
 
-describe('dataPorExtenso', () => {
-  it('escreve a data em português, nos dois formatos de entrada', () => {
-    expect(dataPorExtenso('2026-08-12')).toBe('12 de agosto de 2026');
-    expect(dataPorExtenso('12/08/2026')).toBe('12 de agosto de 2026');
-    expect(dataPorExtenso('01/03/2026')).toBe('1 de março de 2026');
+describe('partes da data', () => {
+  it('dia, mês e ano em dígitos', () => {
+    expect(diaDe('2026-08-12')).toBe('12');
+    expect(mesDe('2026-08-12')).toBe('08');
+    expect(anoDe('2026-08-12')).toBe('2026');
+    expect(diaDe('2026-03-01')).toBe('01');
   });
 
-  it('aceita Date', () => {
-    expect(dataPorExtenso(new Date(2026, 0, 5))).toBe('5 de janeiro de 2026');
+  it('por extenso', () => {
+    expect(diaPorExtensoDe('2026-08-12')).toBe('doze');
+    expect(mesPorExtensoDe('2026-08-12')).toBe('agosto');
+    expect(anoPorExtensoDe('2026-08-12')).toBe('dois mil e vinte e seis');
   });
 
-  it('devolve vazio para valor vazio ou inválido', () => {
-    expect(dataPorExtenso('')).toBe('');
-    expect(dataPorExtenso(null)).toBe('');
-    expect(dataPorExtenso('não é data')).toBe('');
+  it('entrada inválida devolve vazio', () => {
+    expect(mesDe('12/08/2026')).toBe('');
+    expect(anoDe('')).toBe('');
+  });
+});
+
+describe('formatarDataParaExibicao', () => {
+  it('mostra a data ISO em dd/mm/aaaa sem filtro', () => {
+    expect(formatarDataParaExibicao('2026-11-25')).toBe('25/11/2026');
+    expect(formatarDataParaExibicao('2026-03-01')).toBe('01/03/2026');
+  });
+
+  it('devolve o texto intacto quando não é data ISO válida', () => {
+    expect(formatarDataParaExibicao('texto livre')).toBe('texto livre');
+    expect(formatarDataParaExibicao('2026-02-29')).toBe('2026-02-29');
+    expect(formatarDataParaExibicao('12/08/2026')).toBe('12/08/2026');
+    expect(formatarDataParaExibicao(42)).toBe('42');
+    expect(formatarDataParaExibicao(null)).toBe('');
+  });
+});
+
+describe('aplicarAritmeticaData', () => {
+  it('soma e subtrai dias seguindo o calendário', () => {
+    expect(aplicarAritmeticaData('2026-11-25', 'dias', 10)).toBe('2026-12-05');
+    expect(aplicarAritmeticaData('2026-03-01', 'dias', -1)).toBe('2026-02-28');
+  });
+
+  it('soma e subtrai meses com clamp no último dia', () => {
+    expect(aplicarAritmeticaData('2026-01-31', 'meses', 1)).toBe('2026-02-28');
+    expect(aplicarAritmeticaData('2026-03-31', 'meses', -1)).toBe('2026-02-28');
+  });
+
+  it('soma e subtrai anos com clamp em 29/02', () => {
+    expect(aplicarAritmeticaData('2024-02-29', 'anos', 1)).toBe('2025-02-28');
+    expect(aplicarAritmeticaData('2026-08-12', 'anos', -1)).toBe('2025-08-12');
+  });
+
+  it('entrada ou quantidade inválida devolve vazio', () => {
+    expect(aplicarAritmeticaData('12/08/2026', 'dias', 1)).toBe('');
+    expect(aplicarAritmeticaData('2026-08-12', 'dias', Number.NaN)).toBe('');
   });
 });
 
@@ -371,30 +414,32 @@ describe('converterParaRomano', () => {
   });
 });
 
-describe('formatarHora', () => {
-  it('normaliza as grafias aceitas para HH:MM', () => {
-    expect(formatarHora('9:30')).toBe('09:30');
-    expect(formatarHora('9h30')).toBe('09:30');
-    expect(formatarHora('0930')).toBe('09:30');
-    expect(formatarHora('930')).toBe('09:30');
-    expect(formatarHora('9h')).toBe('09:00');
-    expect(formatarHora('09:30:00')).toBe('09:30');
+describe('formatarHora (formato único)', () => {
+  it('aceita HH:MM e HH:MM:SS', () => {
+    expect(formatarHora('09:30')).toBe('09:30');
+    expect(formatarHora('09:30:15')).toBe('09:30:15');
     expect(formatarHora('')).toBe('');
   });
 
-  it('devolve o valor original quando não é uma hora válida', () => {
-    expect(formatarHora('25:00')).toBe('25:00');
-    expect(formatarHora('9h75')).toBe('9h75');
+  it('rejeita as grafias antigas e valores fora da faixa', () => {
+    ['9:30', '9h30', '0930', '930', '9h', '25:00', '09:75', '09:30:75'].forEach(v =>
+      expect(formatarHora(v)).toBe('')
+    );
   });
 });
 
 describe('horaPorExtenso', () => {
-  it('escreve horas e minutos por extenso', () => {
-    expect(horaPorExtenso('9:00')).toBe('9 horas');
-    expect(horaPorExtenso('9:30')).toBe('9 horas e 30 minutos');
-    expect(horaPorExtenso('1:00')).toBe('1 hora');
-    expect(horaPorExtenso('0:30')).toBe('30 minutos');
-    expect(horaPorExtenso('0:00')).toBe('0 hora');
+  it('escreve horas, minutos e segundos por extenso', () => {
+    expect(horaPorExtenso('09:00')).toBe('9 horas');
+    expect(horaPorExtenso('09:30')).toBe('9 horas e 30 minutos');
+    expect(horaPorExtenso('01:00')).toBe('1 hora');
+    expect(horaPorExtenso('00:30')).toBe('30 minutos');
+    expect(horaPorExtenso('00:00')).toBe('0 hora');
+    expect(horaPorExtenso('09:30:15')).toBe('9 horas, 30 minutos e 15 segundos');
     expect(horaPorExtenso('')).toBe('');
+  });
+
+  it('formato fora do padrão devolve vazio', () => {
+    expect(horaPorExtenso('9:30')).toBe('');
   });
 });

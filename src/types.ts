@@ -30,8 +30,19 @@ export type ListStyleType =
 export type DocumentFilterType =
   | ColumnType
   | FieldType
-  | 'data'
   | 'dataPorExtenso'
+  | 'mes'
+  | 'dia'
+  | 'ano'
+  | 'mesPorExtenso'
+  | 'diaPorExtenso'
+  | 'anoPorExtenso'
+  | 'somaDias'
+  | 'somaMeses'
+  | 'somaAnos'
+  | 'subtrairDias'
+  | 'subtrairMeses'
+  | 'subtrairAnos'
   | 'hora'
   | 'horaPorExtenso'
   | 'numeroPorExtenso'

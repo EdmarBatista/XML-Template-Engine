@@ -313,8 +313,8 @@ Campos são organizados dentro de `<grupo titulo="...">`:
 | `<input>` | `id`, `label`, `tipo`, `placeholder`, `descricao` | Campo de texto de linha única. Atributos de `tipo`: `texto` (padrão), `email` (com validação de formato) e `lista_csv` (lista para loops `<foreach>`). |
 | `<number>` | `id`, `label`, `tipo`, `min`, `max`, `step`, `placeholder`, `descricao` | Campo numérico e de dados com máscara/dígitos. Atributos de `tipo`: `number` (numérico com setas), `moeda` (R$ com máscara monetária), `cpf` (máscara e validação de dígitos), `cnpj` (máscara, validação e consulta OpenCNPJ), `cep` (máscara, validação e consulta ViaCEP), `telefone` (máscara com DDD), `hora` (seletor nativo de horário, HH:MM). |
 | `<textarea>` | `id`, `label`, `rows`, `placeholder`, `descricao` | Campo de texto com múltiplas linhas (altura configurável via `rows="N"`, padrão: 4). |
-| `<date>` | `id`, `label`, `descricao` | Seletor nativo de data (formato ISO YYYY-MM-DD / exibição DD/MM/AAAA). |
-| `<number tipo="hora">` | `id`, `label`, `descricao` | Seletor nativo de horário. Armazena/exibe `HH:MM`; aceita os filtros `hora` e `horaPorExtenso`. Ex.: `<number id="hora_inicio_lances" label="Horário de início dos lances" tipo="hora" />`. |
+| `<date>` | `id`, `label`, `min`, `max`, `descricao` | Seletor nativo de data. Armazena em ISO (`AAAA-MM-DD`) e exibe automaticamente em `DD/MM/AAAA`; `min`/`max` limitam o calendário e são validados. Data inexistente no calendário (31/04, 29/02 em ano comum) é rejeitada. |
+| `<number tipo="hora">` | `id`, `label`, `descricao` | Seletor nativo de horário. Formato estrito `HH:MM` (24h, zero à esquerda); com `step="1"` o seletor também aceita `HH:MM:SS`. Aceita os filtros `hora` e `horaPorExtenso`. Ex.: `<number id="hora_inicio_lances" label="Horário de início dos lances" tipo="hora" />`. |
 | `<select>` | `id`, `label`, `descricao` + filhos `<option>` | Caixa de seleção suspensa (dropdown). Cada `<option>` aceita texto e atributo opcional `valor="..."`. |
 | `<radio>` | `id`, `label`, `descricao` + filhos `<option>` | Grupo de botões de seleção exclusiva. Cada `<option>` aceita texto e atributo opcional `valor="..."`. |
 | `<checkbox>` | `id`, `label`, `descricao` | Caixa de seleção booleana (`true` / `false`). |
@@ -479,7 +479,7 @@ Basta inserir as variáveis diretamente no texto do Word. O sistema compilará a
   > O espaço só é aceito **no documento do Word**. O importador troca acentos e caracteres inválidos por `_` (`normalizarIdentificadorValido`), então o `id` gerado no XML fica `nome_do_fornecedor`. Ao escrever XML à mão, use sempre o id com `_` — `{{nome_do_fornecedor}}` — e nunca `{{ Nome do Fornecedor }}`.
 - **Tipos e Filtros**:
   - `{{ Valor do Contrato | moeda }}` → Cria um campo tipo Moeda no formulário, que já inclui formatação R$.
-  - `{{ Data de Assinatura | data }}` → Cria um seletor de data (*date picker*).
+  - `{{ Data de Assinatura | data }}` → Cria um seletor de data (*date picker*). É sintaxe de importação do Word: no XML gerado, use `<date>` e `{{data_de_assinatura}}` — a exibição em `DD/MM/AAAA` é automática.
   - `{{ Descrição do Objeto | longo }}` ou `textarea` → Cria uma caixa de texto com múltiplas linhas.
   - `{{ CNPJ da Empresa | cnpj }}` → Cria um campo numérico formatado como CNPJ.
 - **Campos Numéricos com Atributos**:
@@ -518,7 +518,7 @@ Aqui está o paralelo exato do que você digita no Word e como o sistema compila
 |:---|:---|:---|
 | `{{ Nome da Mãe }}`                | `<input id="nome_da_mae" tipo="texto" label="Nome da Mãe" />` | `<p>{{nome_da_mae}}</p>` |
 | <code>{{ Valor &#124; moeda }}</code>              | <code>&lt;number id="valor" tipo="moeda" label="Valor" /&gt;</code>            | <code>&lt;p&gt;{{valor &#124; moeda}}&lt;/p&gt;</code> |
-| <code>{{ Nasc. &#124; data }}</code>               | <code>&lt;date id="nasc" label="Nasc." /&gt;</code>                            | <code>&lt;p&gt;{{nasc &#124; data}}&lt;/p&gt;</code> |
+| <code>{{ Nasc. &#124; data }}</code>               | <code>&lt;date id="nasc" label="Nasc." /&gt;</code>                            | <code>&lt;p&gt;{{nasc}}&lt;/p&gt;</code> |
 | <code>{{ Resumo &#124; longo }}</code>              | <code>&lt;textarea id="resumo" label="Resumo" /&gt;</code>                     | `<p>{{resumo}}</p>` |
 | <code>{{ UF &#124; select(AC, AL) }}</code>        | <code>&lt;select id="uf" label="UF"&gt;&lt;option&gt;AC&lt;/option&gt;...&lt;/select&gt;</code> | `<p>{{uf}}</p>` |
 | <code>{{ CNH &#124; radio(Sim, Não) }}</code>      | <code>&lt;radio id="cnh" label="CNH"&gt;&lt;option&gt;Sim&lt;/option&gt;...&lt;/radio&gt;</code> | `<p>{{cnh}}</p>` |
@@ -653,15 +653,28 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 
 #### Filtros de Formatação Disponíveis:
 
+**Datas:** o valor é sempre guardado em ISO (`AAAA-MM-DD`) e exibido automaticamente em `DD/MM/AAAA` — não é preciso filtro para a data curta (o antigo filtro `| data` foi removido). Os filtros de aritmética devolvem ISO internamente, o que permite encadeá-los: `{{data | somaMeses(1) | mesPorExtenso}}`.
+
 | Filtro | Exemplo de Entrada | Saída Formatada |
 |---|---|---|
 | `moeda` | `1500.5` ou `1500,50` | `1.500,50` |
 | `moedaPorExtenso` | `1500.50` | `mil e quinhentos reais e cinquenta centavos` |
 | `numeroPorExtenso` | `42` | `quarenta e dois` |
 | `numeroPorExtenso` | `0,33` | `zero vírgula trinta e três` |
-| `data` | `2026-08-25` | `25/08/2026` |
 | `dataPorExtenso` | `2026-08-25` | `25 de agosto de 2026` |
-| `hora` | `9:30`, `9h30` ou `0930` | `09:30` |
+| `dia` | `2026-08-25` | `25` |
+| `mes` | `2026-08-25` | `08` |
+| `ano` | `2026-08-25` | `2026` |
+| `diaPorExtenso` | `2026-08-25` | `vinte e cinco` |
+| `mesPorExtenso` | `2026-08-25` | `agosto` |
+| `anoPorExtenso` | `2026-08-25` | `dois mil e vinte e seis` |
+| `somaDias(10)` | `2026-08-25` | `04/09/2026` |
+| `somaMeses(1)` | `2026-08-25` | `25/09/2026` |
+| `somaAnos(1)` | `2026-08-25` | `25/08/2027` |
+| `subtrairDias(10)` | `2026-08-25` | `15/08/2026` |
+| `subtrairMeses(1)` | `2026-08-25` | `25/07/2026` |
+| `subtrairAnos(1)` | `2026-08-25` | `25/08/2025` |
+| `hora` | `09:30` ou `09:30:45` | `09:30` |
 | `horaPorExtenso` | `9:30` | `9 horas e 30 minutos` |
 | `cpf` | `12345678900` | `123.456.789-00` |
 | `cnpj` | `12345678000195` | `12.345.678/0001-95` |
