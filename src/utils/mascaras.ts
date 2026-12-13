@@ -162,7 +162,7 @@ export function normalizarValorCampo(valor: ValorCampo, tipo: DocumentFilterType
 }
 
 
-/** Nome do filtro com argumentos opcionais: `somaMeses(1)`. */
+/** Nome do filtro com argumentos opcionais: `somarMeses(1)`. */
 const RE_FILTRO = /^([a-zA-ZÀ-ÿ][\wÀ-ÿ]*)\s*(?:\((.*)\))?$/;
 
 /**
@@ -222,11 +222,11 @@ function aplicarFiltroUnico(valor: ValorCampo, segmento: string): string {
       return anoPorExtensoDe(valor);
 
     // Aritmética de calendário (devolve ISO, para encadear)
-    case 'somadias':
+    case 'somardias':
       return aplicarAritmeticaData(valor, 'dias', quantidade);
-    case 'somameses':
+    case 'somarmeses':
       return aplicarAritmeticaData(valor, 'meses', quantidade);
-    case 'somaanos':
+    case 'somaranos':
       return aplicarAritmeticaData(valor, 'anos', quantidade);
     case 'subtrairdias':
       return aplicarAritmeticaData(valor, 'dias', -quantidade);
@@ -243,7 +243,7 @@ function aplicarFiltroUnico(valor: ValorCampo, segmento: string): string {
 /**
  * Aplica o filtro (ou a cadeia de filtros) da variável.
  *
- * Suporta encadeamento separado por `|`: `{{data | somaMeses(1) | mesPorExtenso}}`.
+ * Suporta encadeamento separado por `|`: `{{data | somarMeses(1) | mesPorExtenso}}`.
  * O filtro `data` foi removido — a data é formatada automaticamente na exibição.
  */
 export function aplicarFiltroDocumento(valor: ValorCampo, filtro: DocumentFilterType | string): string {

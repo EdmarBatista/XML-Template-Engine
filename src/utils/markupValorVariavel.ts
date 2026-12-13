@@ -486,7 +486,7 @@ export function resolverVariaveisEmValor(
     let texto: string;
     try {
       // Sem filtro, uma data ISO sai em dd/mm/aaaa (o valor guardado continua ISO). Com filtro,
-      // um resultado que volte em ISO (ex.: `somaMeses(1)`) recebe o mesmo tratamento.
+      // um resultado que volte em ISO (ex.: `somarMeses(1)`) recebe o mesmo tratamento.
       texto = filtro
         ? formatarDataParaExibicao(aplicarFiltroDocumento(bruto as ValorCampo, filtro))
         : formatarDataParaExibicao(bruto as ValorCampo);

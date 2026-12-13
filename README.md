@@ -653,7 +653,7 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 
 #### Filtros de Formatação Disponíveis:
 
-**Datas:** o valor é sempre guardado em ISO (`AAAA-MM-DD`) e exibido automaticamente em `DD/MM/AAAA` — não é preciso filtro para a data curta (o antigo filtro `| data` foi removido). Os filtros de aritmética devolvem ISO internamente, o que permite encadeá-los: `{{data | somaMeses(1) | mesPorExtenso}}`.
+**Datas:** o valor é sempre guardado em ISO (`AAAA-MM-DD`) e exibido automaticamente em `DD/MM/AAAA` — não é preciso filtro para a data curta (o antigo filtro `| data` foi removido). Os filtros de aritmética devolvem ISO internamente, o que permite encadeá-los: `{{data | somarMeses(1) | mesPorExtenso}}`.
 
 | Filtro | Exemplo de Entrada | Saída Formatada |
 |---|---|---|
@@ -668,9 +668,9 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 | `diaPorExtenso` | `2026-08-25` | `vinte e cinco` |
 | `mesPorExtenso` | `2026-08-25` | `agosto` |
 | `anoPorExtenso` | `2026-08-25` | `dois mil e vinte e seis` |
-| `somaDias(10)` | `2026-08-25` | `04/09/2026` |
-| `somaMeses(1)` | `2026-08-25` | `25/09/2026` |
-| `somaAnos(1)` | `2026-08-25` | `25/08/2027` |
+| `somarDias(10)` | `2026-08-25` | `04/09/2026` |
+| `somarMeses(1)` | `2026-08-25` | `25/09/2026` |
+| `somarAnos(1)` | `2026-08-25` | `25/08/2027` |
 | `subtrairDias(10)` | `2026-08-25` | `15/08/2026` |
 | `subtrairMeses(1)` | `2026-08-25` | `25/07/2026` |
 | `subtrairAnos(1)` | `2026-08-25` | `25/08/2025` |

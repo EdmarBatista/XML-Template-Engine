@@ -518,7 +518,7 @@ export const catalogoCompletoTags: TemplateItem = {
             <p>Data exibida automaticamente em DD/MM/AAAA: {{campo_data_registro}}</p>
             <p>Filtro de data por extenso: {{campo_data_registro | dataPorExtenso}}</p>
             <p>Partes da data: dia {{campo_data_registro | dia}}, mês {{campo_data_registro | mes}} ({{campo_data_registro | mesPorExtenso}}) e ano {{campo_data_registro | ano}}</p>
-            <p>Aritmética de datas: +30 dias {{campo_data_registro | somaDias(30)}}; +1 mês por extenso {{campo_data_registro | somaMeses(1) | dataPorExtenso}}</p>
+            <p>Aritmética de datas: +30 dias {{campo_data_registro | somarDias(30)}}; +1 mês por extenso {{campo_data_registro | somarMeses(1) | dataPorExtenso}}</p>
             <p>Filtro de número por extenso: {{campo_numero_simples | numeroPorExtenso}}</p>
             <p>Filtro de número por extenso com decimais: {{campo_numero_decimal | numeroPorExtenso}} (15,5 vira quinze vírgula cinco; 0,05 vira zero vírgula zero cinco)</p>
             <p>Filtro de horário normalizado em HH:MM: {{campo_hora_inicio | hora}}</p>

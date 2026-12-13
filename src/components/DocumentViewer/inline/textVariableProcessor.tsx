@@ -63,7 +63,7 @@ export function processarTextoComVariaveis({
     const isLocalVar = ctxLocal && Object.prototype.hasOwnProperty.call(ctxLocal, chave);
     let valorBruto = escopo[chave] !== undefined ? escopo[chave] : obterValorPorCaminho(escopo, chave);
     // Sem filtro, a data ISO já aparece em dd/mm/aaaa (o valor guardado continua ISO).
-    // Com filtro, o resultado que volta em ISO (ex.: `somaMeses(1)`) recebe o mesmo tratamento;
+    // Com filtro, o resultado que volta em ISO (ex.: `somarMeses(1)`) recebe o mesmo tratamento;
     // texto já formatado (`mesPorExtenso`, `dataPorExtenso`) passa intacto.
     const valorFormatado = filtro
       ? formatarDataParaExibicao(aplicarFiltroDocumento(valorBruto, filtro))

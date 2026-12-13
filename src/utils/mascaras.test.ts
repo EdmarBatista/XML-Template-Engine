@@ -119,32 +119,32 @@ describe('aplicarFiltroDocumento — datas', () => {
   });
 
   it('soma e subtrai com argumento, seguindo o calendário', () => {
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaDias(10)')).toBe('2026-12-05');
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaMeses(1)')).toBe('2026-12-25');
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaAnos(1)')).toBe('2027-11-25');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarDias(10)')).toBe('2026-12-05');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarMeses(1)')).toBe('2026-12-25');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarAnos(1)')).toBe('2027-11-25');
     expect(aplicarFiltroDocumento('2026-11-25', 'subtrairDias(25)')).toBe('2026-10-31');
     expect(aplicarFiltroDocumento('2026-01-31', 'subtrairMeses(1)')).toBe('2025-12-31');
     expect(aplicarFiltroDocumento('2026-02-28', 'subtrairAnos(1)')).toBe('2025-02-28');
   });
 
   it('encadeia aritmética e formatação (data toda ou só o mês)', () => {
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaMeses(1) | mesPorExtenso')).toBe('dezembro');
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaMeses(1) | dataPorExtenso')).toBe(
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarMeses(1) | mesPorExtenso')).toBe('dezembro');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarMeses(1) | dataPorExtenso')).toBe(
       '25 de dezembro de 2026'
     );
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaDias(10) | mesPorExtenso')).toBe('dezembro');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarDias(10) | mesPorExtenso')).toBe('dezembro');
     expect(aplicarFiltroDocumento('2026-11-25', 'subtrairMeses(11) | mesPorExtenso')).toBe('dezembro');
   });
 
   it('aceita espaços e maiúsculas no nome do filtro', () => {
-    expect(aplicarFiltroDocumento('2026-11-25', ' SomaMeses( 1 ) | MesPorExtenso ')).toBe('dezembro');
+    expect(aplicarFiltroDocumento('2026-11-25', ' SomarMeses( 1 ) | MesPorExtenso ')).toBe('dezembro');
   });
 
   it('entrada inválida devolve vazio em vez de quebrar', () => {
     expect(aplicarFiltroDocumento('2026-02-29', 'dia')).toBe('');
     expect(aplicarFiltroDocumento('12/08/2026', 'dataPorExtenso')).toBe('');
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaDias()')).toBe('');
-    expect(aplicarFiltroDocumento('2026-11-25', 'somaMeses(abc)')).toBe('');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarDias()')).toBe('');
+    expect(aplicarFiltroDocumento('2026-11-25', 'somarMeses(abc)')).toBe('');
   });
 
   it('não existe mais o filtro | data: cai no valor cru (a data é formatada na exibição)', () => {

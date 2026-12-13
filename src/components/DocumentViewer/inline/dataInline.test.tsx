@@ -54,10 +54,10 @@ describe('exibição automática da data (sem filtro)', () => {
 
   it('aritmética encadeada mostra data toda ou só o mês', () => {
     expect(
-      renderTexto('{{data | somaMeses(1)}}', { data: '2026-11-25' }).container.textContent
+      renderTexto('{{data | somarMeses(1)}}', { data: '2026-11-25' }).container.textContent
     ).toBe('25/12/2026');
     expect(
-      renderTexto('{{data | somaMeses(1) | mesPorExtenso}}', { data: '2026-11-25' }).container
+      renderTexto('{{data | somarMeses(1) | mesPorExtenso}}', { data: '2026-11-25' }).container
         .textContent
     ).toBe('dezembro');
   });
