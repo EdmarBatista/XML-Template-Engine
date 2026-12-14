@@ -9,7 +9,7 @@ import JSZip from 'jszip';
 import { render } from '@testing-library/react';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { DOCUMENT_THEME } from '../constants/documentTheme';
-import { cmParaPt, cmParaTwip } from './domDocumentExtractor';
+import { calcularRecuoHierarquicoCm, cmParaPt, cmParaTwip } from './domDocumentExtractor';
 import { exportarParaWord } from './wordExporter';
 import { exportarParaPdf } from './pdfExporter';
 import type { AstNode } from '../types';
@@ -188,11 +188,11 @@ describe('recuo da lista: sempre texto + 0,5 cm', () => {
     ],
   };
 
-  function montarAninhado(): HTMLElement {
+  function montarCom(conteudo: AstNode): HTMLElement {
     render(
       <div id="documento-visualizado">
         <DocumentViewer
-          conteudo={conteudoAninhado}
+          conteudo={conteudo}
           dados={{}}
           estrutura={estrutura}
           ultimoCampoAlterado={null}
@@ -215,17 +215,85 @@ describe('recuo da lista: sempre texto + 0,5 cm', () => {
     return documento;
   }
 
+  function montarAninhado(): HTMLElement {
+    return montarCom(conteudoAninhado);
+  }
+
   it('tela: a lista soma 0,5 cm ao recuo da seção (não desconta)', () => {
     const documento = montarAninhado();
     const lista = documento.querySelector<HTMLElement>('ol, ul');
     expect(lista).not.toBeNull();
-    // O container da seção já está deslocado; a lista acrescenta 0,5 cm.
+    // O recuo absoluto da lista é o recuo do CONTEÚDO da seção (nível 4 = 1 cm)
+    // mais 0,5 cm; o container já acumula 0,5 cm, então a tela desconta a base
+    // via `--edm-secao-indent` e soma o restante — o mesmo cálculo do Word/PDF.
     const ind = DOCUMENT_THEME.margins.indentation;
-    // 1,05 cm em px (96 dpi) = recuo de 0,5 cm + espaço do marcador. O jsdom
-    // normaliza o calc() para px, então comparamos a medida.
-    expect(parseFloat(lista!.style.paddingLeft.replace('calc(', ''))).toBeCloseTo(
-      ((ind.listIndentCm + ind.listMarkerOffsetCm) / 2.54) * 96,
-      1
+    expect(lista!.style.paddingLeft).toBe(
+      `calc(${calcularRecuoHierarquicoCm(4)}cm - var(--edm-secao-indent, 0cm) + ${ind.listIndentCm}cm + ${ind.listMarkerOffsetCm}cm)`
+    );
+    // Base publicada pela seção nível 3: 0,5 cm (o desconto que evita somar duas vezes).
+    expect(
+      lista!.closest('[data-word-type="secao-conteudo"]')?.getAttribute('data-word-indent-base-cm')
+    ).toBe('0.5');
+  });
+
+  // Caso real do TR: 8.1.1 é um parágrafo de seção nível 2; a lista "a–h" fica
+  // sob ele. O conteúdo da seção é nível 3 (0,5 cm) e a lista soma outros 0,5 cm.
+  const conteudoNivel2: AstNode = {
+    tipo: 'conteudo',
+    filhos: [
+      {
+        tipo: 'secao',
+        atributos: { titulo: 'INFRAÇÕES E SANÇÕES ADMINISTRATIVAS' },
+        filhos: [
+          {
+            tipo: 'secao',
+            filhos: [
+              {
+                tipo: 'p',
+                filhos: [
+                  {
+                    tipo: 'texto',
+                    texto: 'Comete infração administrativa, nos termos da Lei nº 14.133, o Contratado que:',
+                  },
+                ],
+              },
+              {
+                tipo: 'lista',
+                atributos: { tipo: 'letra' },
+                filhos: [
+                  {
+                    tipo: 'item',
+                    filhos: [{ tipo: 'texto', texto: 'der causa à inexecução parcial do contrato;' }],
+                  },
+                ],
+              } as AstNode,
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it('tela: lista sob item numerado (8.1.1) fica 0,5 cm além do parágrafo', () => {
+    const documento = montarCom(conteudoNivel2);
+    const lista = documento.querySelector<HTMLElement>('ol, ul')!;
+    const ind = DOCUMENT_THEME.margins.indentation;
+
+    // Conteúdo da seção nível 2 => nível 3 (0,5 cm). A base do container é 0,
+    // então a expressão mantém o recuo do conteúdo e soma os 0,5 cm da lista.
+    expect(lista.style.paddingLeft).toBe(
+      `calc(${calcularRecuoHierarquicoCm(3)}cm - var(--edm-secao-indent, 0cm) + ${ind.listIndentCm}cm + ${ind.listMarkerOffsetCm}cm)`
+    );
+    expect(
+      lista.closest('[data-word-type="secao-conteudo"]')?.getAttribute('data-word-indent-base-cm')
+    ).toBe('0');
+
+    // O parágrafo 8.1.1 fica a 0,5 cm; a lista (marcador) a 1,0 cm: +0,5 cm.
+    const paragrafo = [...documento.querySelectorAll<HTMLElement>('[data-word-type="paragrafo"]')].find(
+      el => (el.textContent || '').includes('Comete infração administrativa')
+    );
+    expect(paragrafo?.style.marginLeft).toBe(
+      `calc(${calcularRecuoHierarquicoCm(3)}cm - var(--edm-secao-indent, 0cm))`
     );
   });
 

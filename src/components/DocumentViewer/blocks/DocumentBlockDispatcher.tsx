@@ -306,6 +306,7 @@ export function renderDocumentAstBlocks(
           blockKey={blockKey}
           fontScale={fontScale}
           escopo={escopo}
+          nivel={nivel}
           renderInlineNodes={selfRenderInline}
           contextoLocal={ctxLocal}
           destaquesAtivos={destaquesAtivos}

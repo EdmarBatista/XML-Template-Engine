@@ -3,6 +3,7 @@ import { AstNode, ListStyleType, ContextoLocal } from '../../../types';
 import { avaliarExpressao, extrairVariaveisDaExpressao } from '../../../utils/expressionEvaluator';
 import { formatarItemForeach, obterValorPorCaminho, valoresDaLista } from '../../../utils/documentUtils';
 import { DOCUMENT_THEME } from '../../../constants/documentTheme';
+import { calcularRecuoHierarquicoCm } from '../../../utils/domDocumentExtractor';
 
 export interface DocumentListNodeProps {
   /** Nó AST da lista (<lista>, <ul>, <ol>) */
@@ -21,6 +22,8 @@ export interface DocumentListNodeProps {
   ) => React.ReactNode[];
   /** Contexto local de variáveis */
   contextoLocal?: ContextoLocal;
+  /** Nível hierárquico do conteúdo que contém a lista (o mesmo passado aos parágrafos) */
+  nivel?: number;
   /** Dicionário de destaques ativos */
   destaquesAtivos?: Record<string, number>;
   /** Callback para focar no campo do formulário ao clicar */
@@ -45,6 +48,7 @@ export const DocumentListNode: React.FC<DocumentListNodeProps> = ({
   escopo,
   renderInlineNodes,
   contextoLocal,
+  nivel = 0,
   destaquesAtivos = {},
   onFocusField,
 }) => {
@@ -222,18 +226,24 @@ export const DocumentListNode: React.FC<DocumentListNodeProps> = ({
       // consecutivas. Sem `space-y` e sem `my`/`py` nos <li>: quem separa um item
       // do outro é só a entrelinha, como no texto corrido (e como no Word/PDF,
       // onde cada item usa o espaçamento de parágrafo — 2 pt antes, 4 pt depois).
-      // Recuo: sempre "texto + 0,5 cm". O container da seção já está deslocado,
-      // então 0,5 cm aqui SOMA ao recuo da seção (a mesma regra do Word/PDF),
-      // em vez de descontar `--edm-secao-indent`.
+      // Recuo: sempre "texto + 0,5 cm". O nível do conteúdo é o mesmo passado aos
+      // parágrafos; o recuo da seção é descontado via `--edm-secao-indent` porque
+      // os containers aninhados já acumulam o deslocamento. Assim a tela reproduz
+      // exatamente o cálculo do Word/PDF (`recuoConteudo + listIndentCm`) — inclusive
+      // quando a lista está sob um item numerado, como a lista "a–h" de 8.1.1.
       className={`text-slate-800 dark:text-slate-200 my-2 leading-relaxed select-text ${getStyleClass()}`}
       style={{
         fontSize: `${fontScale}rem`,
         // O recuo posiciona o TEXTO; o marcador (`outside`) é desenhado à esquerda
         // dele. Reservar o espaço do marcador põe o marcador na coluna do recuo
-        // (0,5 cm) e o texto depois dele — o mesmo desenho do Word e do PDF. Sem
-        // isso, o texto do item caía na coluna do texto do parágrafo e o recuo
-        // existia, mas era imperceptível.
-        paddingLeft: `calc(${DOCUMENT_THEME.margins.indentation.listIndentCm}cm + ${DOCUMENT_THEME.margins.indentation.listMarkerOffsetCm}cm)`,
+        // (0,5 cm) e o texto depois dele — o mesmo desenho do Word e do PDF.
+        // Níveis 1–2 não têm recuo de conteúdo, então mantêm a expressão simples.
+        paddingLeft:
+          nivel <= 2
+            ? `calc(${DOCUMENT_THEME.margins.indentation.listIndentCm}cm + ${DOCUMENT_THEME.margins.indentation.listMarkerOffsetCm}cm)`
+            : `calc(${calcularRecuoHierarquicoCm(nivel)}cm - var(--edm-secao-indent, 0cm) + ${
+                DOCUMENT_THEME.margins.indentation.listIndentCm
+              }cm + ${DOCUMENT_THEME.margins.indentation.listMarkerOffsetCm}cm)`,
       }}
     >
       {listItems}
