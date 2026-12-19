@@ -6,7 +6,7 @@ import {
   atributosDeTituloDeSecao,
 } from '../../../utils/wordDom';
 import { calcularRecuoHierarquicoCm } from '../../../utils/domDocumentExtractor';
-import { formatarRotuloSecao, normalizarFormatoSecao } from '../../../utils/numbering';
+import { calcularProximoNumero, normalizarFormatoSecao } from '../../../utils/numbering';
 
 export interface DocumentSectionNodeProps {
   node: AstNode;
@@ -74,12 +74,11 @@ export function renderDocumentSectionNode(
 
   if (titulo) {
     if (numerar) {
-      const rotulo = formatarRotuloSecao(contextoNumeracao.next, formatoSecao);
-      const num = contextoNumeracao.prefixo
-        ? `${contextoNumeracao.prefixo}.${rotulo}`
-        : rotulo;
-      contextoNumeracao.next++;
-      contextoNumeracao.lastNumber = num;
+      // Consome o número pelo mesmo contador usado pelos parágrafos (levelCounters[2]),
+      // mantendo `next`, `levelCounters` e `levelNumbers` sincronizados. Antes o
+      // incremento direto de `next` deixava `levelCounters[2]` defasado e um `<p>`
+      // direto na mesma seção reutilizava o número (ex.: 9.1 duplicado no item 9).
+      const num = calcularProximoNumero(contextoNumeracao, 2, 2, formatoSecao);
       numStr = `${num}.`;
       subPrefix = num;
     }
@@ -88,13 +87,9 @@ export function renderDocumentSectionNode(
       if (contextoNumeracao.lastNumber) {
         subPrefix = contextoNumeracao.lastNumber;
       } else {
-        const rotulo = formatarRotuloSecao(contextoNumeracao.next, formatoSecao);
-        const num = contextoNumeracao.prefixo
-          ? `${contextoNumeracao.prefixo}.${rotulo}`
-          : rotulo;
-        contextoNumeracao.next++;
-        contextoNumeracao.lastNumber = num;
-        subPrefix = num;
+        // Primeiro contêiner sem título da seção: abre o prefixo oculto (ex.: 9.1)
+        // consumindo o mesmo contador dos parágrafos — e o registra no contexto.
+        subPrefix = calcularProximoNumero(contextoNumeracao, 2, 2, formatoSecao);
       }
     }
   }

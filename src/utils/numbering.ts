@@ -59,7 +59,8 @@ export function formatarRotuloSecao(numero: number, formato: FormatoSecao): stri
 export function calcularProximoNumero(
   contextoNumeracao: NumberingContext,
   effectiveNivel: number,
-  nivel: number
+  nivel: number,
+  formato: FormatoSecao = 'numero'
 ): string {
   if (!contextoNumeracao.levelCounters) {
     contextoNumeracao.levelCounters = {
@@ -116,7 +117,8 @@ export function calcularProximoNumero(
   }
 
   const currentIdx = contextoNumeracao.levelCounters[relativeLvl] || 1;
-  const num = parent ? `${parent}.${currentIdx}` : String(currentIdx);
+  const rotulo = formatarRotuloSecao(currentIdx, formato);
+  const num = parent ? `${parent}.${rotulo}` : rotulo;
 
   contextoNumeracao.levelCounters[relativeLvl] = currentIdx + 1;
   contextoNumeracao.levelNumbers[relativeLvl] = num;

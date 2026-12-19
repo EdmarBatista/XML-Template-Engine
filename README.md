@@ -376,7 +376,7 @@ O documento suporta interpolação de variáveis, aplicação de filtros via sin
 | Categoria | Tag XML | Atributos Aceitos | Descrição |
 |---|---|---|---|
 | **Títulos** | `<titulo>` | `alinhamento="centro\|esquerda\|direita"` | Título principal do documento (Nível 1 / H1). |
-| | `<subtitulo>` | `nivel="1\|2\|3\|..."`, `alinhamento="centro\|esquerda\|direita"` | Subtítulo ou cabeçalho temático de tópico com preservação de nível de tópicos (`outlineLevel`). Padrão: nível 2. |
+| | `<subtitulo>` | `nivel="1\|2\|3\|..."`, `alinhamento="centro\|esquerda\|direita"` | Subtítulo ou cabeçalho temático de tópico com preservação de nível de tópicos (`outlineLevel`). Padrão: nível 2. **Não consome número nem altera/reinicia o escopo da numeração hierárquica** — é apenas organizacional/visual. |
 | **Seções** | `<secao>` | `titulo="..."`, `numerar="true\|false"`, `reiniciar="true\|false"`, `tipo="numero\|alpha\|romano\|romano-maiusculo"` | Seção com aninhamento ilimitado, numeração sequencial (1., 1.1, 1.1.1...) e recuo progressivo de 0,5 cm por nível. `tipo` troca só o rótulo da seção: `alpha` → a., b., c.; `romano` → i., ii., iii.; `romano-maiusculo` → I., II., III. |
 | **Parágrafos** | `<p>` | `alinhamento="justificar\|esquerda\|centro\|direita"` | Bloco de parágrafo puro de texto (sem atributos de nível ou estado de numeração), com formatação inline e quebra inteligente. |
 | **Divisores** | `<hr>` / `<hr/>` | — | Linha horizontal divisória entre blocos. |
@@ -561,7 +561,8 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 
 #### Diretrizes Estritas de Parágrafos Limpos e Numeração Pura:
 - **Parágrafos Limpos (Regra 1)**: As tags `<p>` são sempre puras (`<p>Conteúdo...</p>`), sem atributos de formatação ou estado como `nivel="..."` ou `numerado="false"`. O uso de atributos em `<p>` é estritamente banido.
-- **Hierarquia Estrutural**: A contagem multinível é calculada dinamicamente pelo motor através do aninhamento de `<secao>` (1., 1.1., 1.1.1., etc.) ou de subtítulos com `<subtitulo nivel="X">` para tópicos do Word (`outlineLevel`).
+- **Hierarquia Estrutural**: A contagem multinível é calculada dinamicamente pelo motor através do aninhamento de `<secao>` (1., 1.1., 1.1.1., etc.). `<subtitulo nivel="X">` serve para tópicos/outlineLevel do Word e **não** consome número, não abre nem reinicia escopo de contagem.
+- **`<secao>` sem título e `<p>` direto compartilham o mesmo contador**: uma `<secao>` sem `titulo` é um contêiner de nível (não imprime cabeçalho). Quando é o primeiro bloco numerado da seção, ela abre o prefixo oculto seguinte (ex.: `9.1`) e seus filhos ficam `9.1.1`, `9.1.1.1`; contêineres irmãos seguintes continuam a série (ex.: `9.1.2`). Parágrafos `<p>` diretos na mesma seção consomem o mesmo contador do nível (ex.: depois de `9.1.x`, o próximo `<p>` direto é `9.2`, e o contêiner seguinte continua em `9.2.1`) — sem reutilizar números. Condicionais `<if>` verdadeiros consomem número normalmente; ramos falsos não consomem.
 - **Elementos Especiais em `<secao numerar="false">` (Regra 7)**: Conectivos (ex.: "OU"), fórmulas matemáticas e notas explicativas não-numeradas devem ser encapsulados em `<secao numerar="false">` para não receberem numeração e não interromperem a contagem hierárquica dos blocos numerados subsequentes.
 - **Numeração Hierárquica Pura**: Nenhuma tag `<secao>` deve emitir `numero="..."`. A numeração em tela é calculada dinamicamente pelo renderizador em tempo real e nas exportações (Word e PDF).
 
@@ -570,13 +571,13 @@ O motor conta com um algoritmo avançado de numeração hierárquica contínua q
 | Nível | Identificação | Exemplo de Saída | Tag XML Típica | Recuo no Word/PDF |
 |:---:|:---|:---|:---|:---:|
 | **1** | Seção Primária | `1.` ou `2.` | `<secao titulo="...">` | 0,0 cm (margem) |
-| **2** | Seção / Item Secundário | `1.1.` | `<secao>` filha (nível 2) ou `<subtitulo nivel="2">` | 0,5 cm |
-| **3** | Subitem Terciário | `1.1.1.` | `<secao>` neta (nível 3) ou `<subtitulo nivel="3">` | 1,0 cm |
-| **4** | Subitem Quaternário | `1.1.1.1.` | `<secao>` aninhada (nível 4) ou `<subtitulo nivel="4">` | 1,5 cm |
-| **5** | Subitem Quinário | `1.1.1.1.1.` | `<secao>` aninhada (nível 5) ou `<subtitulo nivel="5">` | 2,0 cm |
-| **6** | Subitem Senário | `1.1.1.1.1.1.` | `<secao>` aninhada (nível 6) ou `<subtitulo nivel="6">` | 2,5 cm |
-| **7** | Subitem Septenário | `1.1.1.1.1.1.1.` | `<secao>` aninhada (nível 7) ou `<subtitulo nivel="7">` | 3,0 cm |
-| **8** | Subitem Octonário | `1.1.1.1.1.1.1.1.` | `<secao>` aninhada (nível 8) ou `<subtitulo nivel="8">` | 3,5 cm |
+| **2** | Seção / Item Secundário | `1.1.` | `<secao>` filha (nível 2) | 0,5 cm |
+| **3** | Subitem Terciário | `1.1.1.` | `<secao>` neta (nível 3) | 1,0 cm |
+| **4** | Subitem Quaternário | `1.1.1.1.` | `<secao>` aninhada (nível 4) | 1,5 cm |
+| **5** | Subitem Quinário | `1.1.1.1.1.` | `<secao>` aninhada (nível 5) | 2,0 cm |
+| **6** | Subitem Senário | `1.1.1.1.1.1.` | `<secao>` aninhada (nível 6) | 2,5 cm |
+| **7** | Subitem Septenário | `1.1.1.1.1.1.1.` | `<secao>` aninhada (nível 7) | 3,0 cm |
+| **8** | Subitem Octonário | `1.1.1.1.1.1.1.1.` | `<secao>` aninhada (nível 8) | 3,5 cm |
 
 #### Como Funciona a Lógica:
 1. **É recursivo?**

@@ -340,6 +340,231 @@ describe('DocumentViewer — <secao> sem título continua a numeração', () => 
     expect(numeroDoParagrafo('n2')).toBe('1.1.1.');
     expect(numeroDoParagrafo('n3')).toBe('1.1.1.1.');
   });
+
+  it('mantém contadores sincronizados entre contêineres sem título, <if> e <p> diretos (caso 9.1.1)', () => {
+    const capitulo9: AstNode = {
+      tipo: 'conteudo',
+      filhos: [
+        {
+          tipo: 'secao',
+          atributos: { titulo: 'FORMA E CRITÉRIOS DE SELEÇÃO DO FORNECEDOR E REGIME DE EXECUÇÃO' },
+          filhos: [
+            {
+              tipo: 'subtitulo',
+              atributos: { alinhamento: 'esquerda' },
+              filhos: [{ tipo: 'texto', texto: 'Forma de seleção e critério de julgamento da proposta' }],
+            },
+            {
+              tipo: 'secao',
+              filhos: [
+                {
+                  tipo: 'if',
+                  atributos: { expr: "forma_selecao == 'licitacao'" },
+                  filhos: [
+                    { tipo: 'p', filhos: [{ tipo: 'texto', texto: 'O fornecedor será selecionado' }] },
+                    {
+                      tipo: 'secao',
+                      filhos: [
+                        {
+                          tipo: 'if',
+                          atributos: { expr: "participacao_consorcios == 'sim'" },
+                          filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Participação de Consórcios' }] }],
+                        },
+                        {
+                          tipo: 'if',
+                          atributos: { expr: "participacao_consorcios == 'nao'" },
+                          filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Consórcio vedado' }] }],
+                        },
+                      ],
+                    },
+                    {
+                      tipo: 'if',
+                      atributos: { expr: "criterio_julgamento == 'MENOR PREÇO'" },
+                      filhos: [
+                        {
+                          tipo: 'if',
+                          atributos: { expr: "modo_disputa_preco != ''" },
+                          filhos: [
+                            {
+                              tipo: 'secao',
+                              filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Modo de disputa' }] }],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      tipo: 'if',
+                      atributos: { expr: "criterio_julgamento == 'MENOR PREÇO'" },
+                      filhos: [
+                        {
+                          tipo: 'if',
+                          atributos: { expr: "modo_disputa_preco != ''" },
+                          filhos: [
+                            {
+                              tipo: 'if',
+                              atributos: { expr: "intervalo_minimo_tipo == 'percentual'" },
+                              filhos: [
+                                {
+                                  tipo: 'secao',
+                                  filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Intervalo mínimo' }] }],
+                                },
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                    {
+                      tipo: 'secao',
+                      filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Prazo de validade' }] }],
+                    },
+                  ],
+                },
+                {
+                  tipo: 'if',
+                  atributos: { expr: "forma_selecao == 'contratacao_direta'" },
+                  filhos: [
+                    {
+                      tipo: 'p',
+                      filhos: [{ tipo: 'texto', texto: 'O fornecedor será selecionado por contratação direta' }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              tipo: 'subtitulo',
+              atributos: { alinhamento: 'esquerda' },
+              filhos: [{ tipo: 'texto', texto: 'Regime de Execução' }],
+            },
+            {
+              tipo: 'secao',
+              filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'O regime de execução' }] }],
+            },
+            {
+              tipo: 'if',
+              atributos: { expr: "engenharia == 'sim'" },
+              filhos: [
+                {
+                  tipo: 'subtitulo',
+                  atributos: { alinhamento: 'esquerda' },
+                  filhos: [{ tipo: 'texto', texto: 'Critérios de aceitabilidade de preços' }],
+                },
+              ],
+            },
+            {
+              tipo: 'if',
+              atributos: { expr: "engenharia == 'sim'" },
+              filhos: [
+                {
+                  tipo: 'if',
+                  atributos: { expr: "regime_execucao != 'empreitada por preço unitário'" },
+                  filhos: [
+                    {
+                      tipo: 'p',
+                      filhos: [{ tipo: 'texto', texto: 'Tratando-se de obra ou serviço de engenharia' }],
+                    },
+                  ],
+                },
+                {
+                  tipo: 'secao',
+                  filhos: [
+                    {
+                      tipo: 'p',
+                      filhos: [{ tipo: 'texto', texto: 'O interessado que estiver mais bem colocado' }],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              tipo: 'subtitulo',
+              atributos: { alinhamento: 'esquerda' },
+              filhos: [{ tipo: 'texto', texto: 'Exigências de habilitação' }],
+            },
+            {
+              tipo: 'p',
+              filhos: [{ tipo: 'texto', texto: 'Para fins de habilitação' }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = montar({
+      conteudo: capitulo9,
+      dados: {
+        nome: 'Fulano',
+        forma_selecao: 'licitacao',
+        participacao_consorcios: 'sim',
+        criterio_julgamento: 'MENOR PREÇO',
+        modo_disputa_preco: 'ABERTO',
+        intervalo_minimo_tipo: 'percentual',
+        engenharia: 'sim',
+        regime_execucao: 'empreitada por preço global',
+      },
+    });
+
+    expect(numeroDoParagrafo('O fornecedor será selecionado')).toBe('1.1.1.');
+    expect(numeroDoParagrafo('Participação de Consórcios')).toBe('1.1.1.1.');
+    expect(numeroDoParagrafo('Modo de disputa')).toBe('1.1.1.2.');
+    expect(numeroDoParagrafo('Intervalo mínimo')).toBe('1.1.1.3.');
+    expect(numeroDoParagrafo('Prazo de validade')).toBe('1.1.1.4.');
+    expect(numeroDoParagrafo('O regime de execução')).toBe('1.1.2.');
+    // Antes o `<p>` direto reutilizava 1.1 (contador defasado) e o contêiner
+    // seguinte reiniciava em 1.1.1 — duplicando o número.
+    expect(numeroDoParagrafo('Tratando-se de obra')).toBe('1.2.');
+    expect(numeroDoParagrafo('O interessado')).toBe('1.2.1.');
+    expect(numeroDoParagrafo('Para fins de habilitação')).toBe('1.3.');
+
+    const numeros = [...container.querySelectorAll<HTMLElement>('[data-word-type="paragrafo"] [data-word-num]')]
+      .map(el => (el.textContent || '').trim())
+      .filter(Boolean);
+    expect(numeros).toHaveLength(9);
+    expect(new Set(numeros).size).toBe(numeros.length);
+  });
+
+  it('ramo condicional falso não consome número e o ramo verdadeiro segue a sequência', () => {
+    const capitulo: AstNode = {
+      tipo: 'conteudo',
+      filhos: [
+        {
+          tipo: 'secao',
+          atributos: { titulo: 'CAPÍTULO' },
+          filhos: [
+            {
+              tipo: 'secao',
+              filhos: [
+                {
+                  tipo: 'if',
+                  atributos: { expr: "forma == 'licitacao'" },
+                  filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Licitação' }] }],
+                },
+                {
+                  tipo: 'if',
+                  atributos: { expr: "forma == 'contratacao_direta'" },
+                  filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Contratação direta' }] }],
+                },
+              ],
+            },
+            {
+              tipo: 'secao',
+              filhos: [{ tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Regime' }] }],
+            },
+            { tipo: 'p', filhos: [{ tipo: 'texto', texto: 'Habilitação' }] },
+          ],
+        },
+      ],
+    };
+
+    montar({ conteudo: capitulo, dados: { nome: 'Fulano', forma: 'contratacao_direta' } });
+
+    expect(document.body.textContent || '').not.toContain('Licitação');
+    expect(numeroDoParagrafo('Contratação direta')).toBe('1.1.1.');
+    expect(numeroDoParagrafo('Regime')).toBe('1.1.2.');
+    expect(numeroDoParagrafo('Habilitação')).toBe('1.2.');
+  });
 });
 
 describe('DocumentViewer — alinhamento normalizado', () => {

@@ -40,6 +40,15 @@ describe('calcularProximoNumero — nível de seção', () => {
     expect(c.levelCounters?.[2]).toBe(2);
     expect(c.levelNumbers?.[2]).toBe('1');
   });
+
+  it('respeita o formato da seção (alpha/romano) mantendo os contadores sincronizados', () => {
+    const c = ctx({ prefixo: '3' });
+    expect(calcularProximoNumero(c, 2, 2, 'alpha')).toBe('3.a');
+    expect(calcularProximoNumero(c, 2, 2, 'romano')).toBe('3.ii');
+    expect(c.next).toBe(3);
+    expect(c.levelCounters?.[2]).toBe(3);
+    expect(c.levelNumbers?.[2]).toBe('3.ii');
+  });
 });
 
 describe('calcularProximoNumero — hierarquia', () => {
