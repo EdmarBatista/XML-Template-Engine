@@ -92,6 +92,17 @@ export function lerReinicio(el: Element): boolean {
 }
 
 /**
+ * Quantas seções do DOM reiniciam a numeração (`reiniciar="true"`). O exportador Word
+ * gera uma referência de numeração própria (`edmsecoes_N`) para cada uma; contar antes
+ * evita referências inexistentes (o `docx` 9.21+ valida que todas existam no config).
+ */
+export function contarReiniciosDeSecao(raiz: Element): number {
+  return Array.from(raiz.querySelectorAll(`[${WORD_ATTR_TIPO}="${WORD_TIPO_SECAO}"]`)).filter(el =>
+    lerReinicio(el)
+  ).length;
+}
+
+/**
  * Nivel raiz da hierarquia. No container o topo vale 1 e no titulo vale 0, por isso a
  * comparacao e `<= 1` em vez de igualdade — a igualdade a 0 deixava o ramo inalcancavel
  * no container e a opcao `secaoTamanhoFonte` sem efeito nenhum.

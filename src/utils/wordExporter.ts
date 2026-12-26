@@ -27,6 +27,7 @@ import {
   lerNumeracaoEfetiva,
   lerNumeracaoPropria,
   lerReinicio,
+  contarReiniciosDeSecao,
   nivelParaIlvl,
   WORD_ATTR_ALIGN,
   WORD_ATTR_IGNORE,
@@ -922,7 +923,12 @@ export async function exportarParaWord(
 
   if (cfg.ativarNumeracaoDocumento) {
     numberingConfig.push(criarOpcoesNumeracao(cfg, 'edmsecoes'));
-    for (let s = 1; s <= 20; s++) {
+    // Cada seção com reiniciar="true" consome uma referência própria (edmsecoes_N).
+    // O docx 9.21+ valida que toda referência usada existe no numbering.config,
+    // então geramos referências suficientes para todos os reinícios do DOM.
+    const totalReiniciosSecao = contarReiniciosDeSecao(documentElement);
+    const totalReferenciasSecao = Math.max(20, totalReiniciosSecao);
+    for (let s = 1; s <= totalReferenciasSecao; s++) {
       numberingConfig.push(criarOpcoesNumeracao(cfg, `edmsecoes_${s}`));
     }
   }
