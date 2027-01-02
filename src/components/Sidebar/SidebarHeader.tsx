@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, ChevronsUpDown } from 'lucide-react';
+import { Search, ChevronsUpDown, X } from 'lucide-react';
 
 interface SidebarHeaderProps {
   preenchidos: number;
@@ -24,6 +24,13 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
   progressoExtra,
   esconderProgresso = false,
 }) => {
+  const buscaInputRef = React.useRef<HTMLInputElement>(null);
+
+  const limparBusca = () => {
+    onBuscaChange('');
+    buscaInputRef.current?.focus();
+  };
+
   return (
     <>
       {headerActions}
@@ -53,12 +60,25 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
             <div className="relative flex-1">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
+                ref={buscaInputRef}
                 type="text"
                 placeholder="Filtrar campos ou variáveis..."
                 value={busca}
                 onChange={e => onBuscaChange(e.target.value)}
-                className="w-full text-xs pl-8 pr-2.5 py-1.5 bg-white dark:bg-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 placeholder-slate-400 shadow-xs"
+                className="w-full text-xs pl-8 pr-8 py-1.5 bg-white dark:bg-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 placeholder-slate-400 shadow-xs"
               />
+              {busca && (
+                <button
+                  type="button"
+                  aria-label="Limpar busca"
+                  title="Limpar busca"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={limparBusca}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button
               type="button"

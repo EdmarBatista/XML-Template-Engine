@@ -82,6 +82,8 @@ export const ModelModal: React.FC<ModelModalProps> = ({
   };
 
   const [busca, setBusca] = React.useState('');
+  // Referência do input de filtro: o "x" de limpar devolve o foco ao campo.
+  const buscaInputRef = React.useRef<HTMLInputElement>(null);
   const [filtroStatus, setFiltroStatus] = React.useState<'todos' | 'preenchidos' | 'vazios'>('todos');
   const [copiado, setCopiado] = React.useState(false);
 
@@ -616,12 +618,28 @@ export const ModelModal: React.FC<ModelModalProps> = ({
             <div className="relative flex-1 max-w-sm">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
+                ref={buscaInputRef}
                 type="text"
                 placeholder="Filtrar por nome ou ID..."
                 value={busca}
                 onChange={e => setBusca(e.target.value)}
-                className="w-full text-xs pl-8 pr-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-full text-xs pl-8 pr-8 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
+              {busca && (
+                <button
+                  type="button"
+                  aria-label="Limpar busca"
+                  title="Limpar busca"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    setBusca('');
+                    buscaInputRef.current?.focus();
+                  }}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <div className="flex items-center gap-1 text-xs">
