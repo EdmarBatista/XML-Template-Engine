@@ -566,7 +566,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   if (toolbarLateral) {
     return (
       <aside
-        style={{ width: `${sidebarWidth}px` }}
+        style={{ width: `${sidebarWidth}px`, maxWidth: '100vw' }}
         className="bg-slate-50 dark:bg-slate-900 dark:border-slate-800 border-r border-slate-200 shrink-0 flex h-full overflow-hidden select-text"
       >
         {/* Trilho vertical de botões */}
@@ -614,7 +614,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      style={{ width: `${sidebarWidth}px` }}
+      style={{ width: `${sidebarWidth}px`, maxWidth: '100vw' }}
       className="bg-slate-50 dark:bg-slate-900 dark:border-slate-800 border-r border-slate-200 shrink-0 flex flex-col h-full overflow-hidden select-text"
     >
       <SidebarHeader

@@ -46,13 +46,14 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
       : rawLabel;
 
   return (
-    <div className="relative flex-1" ref={dropdownRef}>
+    <div className="relative flex-1 min-w-0" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setDropdownOpen(!dropdownOpen)}
-        className="w-full flex items-center justify-between bg-slate-800 text-slate-200 border border-slate-700 rounded px-2 py-1.5 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none hover:bg-slate-700/80 transition-colors text-left"
+        title={rawLabel}
+        className="w-full min-w-0 flex items-center justify-between bg-slate-800 text-slate-200 border border-slate-700 rounded px-2 py-1.5 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none hover:bg-slate-700/80 transition-colors text-left"
       >
-        <span className="truncate pr-2 font-medium">{currentLabel}</span>
+        <span className="min-w-0 flex-1 truncate pr-2 font-medium">{currentLabel}</span>
         <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
       </button>
 

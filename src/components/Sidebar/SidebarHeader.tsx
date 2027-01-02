@@ -57,7 +57,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
       {totalCampos > 0 && (
         <div className="p-3 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 shrink-0 shadow-2xs">
           <div className="flex items-center gap-2">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 ref={buscaInputRef}

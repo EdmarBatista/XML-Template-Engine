@@ -227,7 +227,7 @@ export const SidebarToolbar: React.FC<SidebarToolbarProps> = ({
       <div className="p-3 space-y-3">
         
         {/* Top row: Select template + Collapse button on the right */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
           <TemplateSelector
             currentXmlName={currentXmlName}
             customTemplates={customTemplates}

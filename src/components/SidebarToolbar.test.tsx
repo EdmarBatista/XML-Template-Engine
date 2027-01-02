@@ -55,3 +55,29 @@ describe('SidebarToolbar — exportação sem pendências', () => {
     expect(screen.queryByText('Exportação bloqueada')).toBeNull();
   });
 });
+
+describe('SidebarToolbar — botão recolher sempre visível', () => {
+  it('trunca o nome do XML e mantém o botão recolher encolhível/visível', () => {
+    const nomeLongo =
+      'TR_AGU_OBRAS_SERVICOS_PRESET_CENTRO_CONVIVENCIA_condicoes_execucao_atualizado_07-12-2026.xml';
+    montar({ currentXmlName: nomeLongo, onToggleSidebar: vi.fn() });
+
+    const seletor = screen.getByTitle(nomeLongo);
+    const rotulo = seletor.querySelector('span');
+    expect(rotulo?.className).toContain('truncate');
+    expect(rotulo?.className).toContain('min-w-0');
+
+    const botaoRecolher = screen.getByTitle(/^Recolher formulário/);
+    expect(botaoRecolher.className).toContain('shrink-0');
+  });
+
+  it('mantém o botão recolher como filho do mesmo contêiner flexível do seletor', () => {
+    montar({ onToggleSidebar: vi.fn() });
+
+    const botaoRecolher = screen.getByTitle(/^Recolher formulário/);
+    const linha = botaoRecolher.parentElement;
+    expect(linha?.className).toContain('flex');
+    expect(linha?.className).toContain('min-w-0');
+    expect(linha?.contains(screen.getByTitle('teste.xml'))).toBe(true);
+  });
+});
