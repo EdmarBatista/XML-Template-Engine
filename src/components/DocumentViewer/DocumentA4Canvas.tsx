@@ -1,4 +1,5 @@
 import React from 'react';
+import { calcularZoomEfetivoA4, medirLarguraDisponivelA4 } from './logic/zoomA4';
 
 interface DocumentA4CanvasProps {
   modoA4: boolean;
@@ -9,7 +10,13 @@ interface DocumentA4CanvasProps {
 }
 
 /**
- * Container de apresentação da folha física A4 e modo de visualização fluido
+ * Container de apresentação da folha física A4 e modo de visualização fluido.
+ *
+ * No modo A4 o zoom efetivo é o menor entre o zoom escolhido pelo usuário e o
+ * zoom que faz a folha de 210 mm caber na largura útil do visualizador
+ * (fit-to-width) — a sidebar é redimensionável e a viewport pode ser estreita
+ * (celular), casos em que a folha ficaria cortada à direita. A medida é refeita
+ * ao redimensionar a janela e ao arrastar a sidebar (ResizeObserver).
  */
 export const DocumentA4Canvas: React.FC<DocumentA4CanvasProps> = ({
   modoA4,
@@ -18,6 +25,56 @@ export const DocumentA4Canvas: React.FC<DocumentA4CanvasProps> = ({
   docRef,
   children,
 }) => {
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  // `null` = ainda sem medida válida (jsdom, primeira renderização): o zoom do
+  // usuário manda. Guardar a última medida válida separa esse caso de uma
+  // medida real de 0 px (sidebar ocupando a viewport estreita), que não deve
+  // zerar o ajuste já calculado.
+  const [larguraDisponivel, setLarguraDisponivel] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (!modoA4) {
+      setLarguraDisponivel(null);
+      return;
+    }
+
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const medir = () => {
+      const largura = medirLarguraDisponivelA4(el);
+      // Medida indisponível (0 px: sidebar expandida em viewport estreita ou
+      // layout ainda não calculado) não realimenta o estado: preserva a última
+      // medida válida, evitando a folha piscar em 100% até que haja largura.
+      if (largura <= 0) return;
+      // Só re-renderiza quando a medida muda de verdade: o zoom altera o
+      // conteúdo, não a caixa do container, e sem essa guarda o
+      // ResizeObserver realimentaria o próprio ciclo.
+      setLarguraDisponivel(prev =>
+        prev !== null && Math.abs(prev - largura) < 0.5 ? prev : largura
+      );
+    };
+
+    medir();
+
+    // Sidebar arrastada / coluna redimensionada.
+    let observador: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observador = new ResizeObserver(medir);
+      observador.observe(el);
+    }
+
+    // Janela redimensionada (e caminho de fallback onde não existe ResizeObserver).
+    window.addEventListener('resize', medir);
+
+    return () => {
+      observador?.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+  }, [modoA4]);
+
+  const zoomEfetivo = modoA4 ? calcularZoomEfetivoA4(zoom, larguraDisponivel ?? 0) : zoom;
+
   return (
     <div
       className={`flex-1 flex flex-col h-full overflow-hidden select-text ${
@@ -25,9 +82,10 @@ export const DocumentA4Canvas: React.FC<DocumentA4CanvasProps> = ({
       }`}
     >
       <div
+        ref={scrollRef}
         className={`flex-1 overflow-y-auto select-text ${
           modoA4
-            ? 'p-4 md:p-8'
+            ? 'p-4 md:p-8 [scrollbar-gutter:stable]'
             : 'p-[8px] md:p-10 w-full'
         }`}
       >
@@ -36,7 +94,7 @@ export const DocumentA4Canvas: React.FC<DocumentA4CanvasProps> = ({
           id="documento-visualizado"
           style={
             modoA4
-              ? { zoom: zoom / 100 }
+              ? { zoom: zoomEfetivo / 100 }
               : ({
                   fontSize: `${14 * fontScale}px`,
                   '--doc-font-scale': `${fontScale}`,
